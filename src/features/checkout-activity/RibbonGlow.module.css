@@ -12,5 +12,25 @@
 }
 
 .ribbon[data-ready] {
-  opacity: .65;
+  opacity: var(--ribbon-opacity, .65);
+}
+
+.ribbon:not([data-variant='intake']) {
+  --ribbon-opacity: .32;
+  height: min(100%, 900px);
+  filter: blur(4px) saturate(.8);
+  mask-image: radial-gradient(ellipse at var(--ribbon-position), #000 8%, #0008 54%, transparent 82%);
+}
+
+.ribbon[data-variant='trace'] {
+  --ribbon-position: 28% 44%;
+}
+
+.ribbon[data-variant='comparison'] {
+  --ribbon-position: 77% 32%;
+  --ribbon-opacity: .26;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ribbon[data-ready] { opacity: .16; }
 }

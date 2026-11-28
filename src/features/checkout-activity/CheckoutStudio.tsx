@@ -3,7 +3,8 @@
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { SessionEnvelope } from '../../lib/contracts'
+import { checkoutApi, finishCheckout } from '../../lib/checkout-api'
+import type { CreateSessionRequest, SessionEnvelope } from '../../lib/contracts'
 import { ActivityGraph } from './ActivityGraph'
 import { EvidenceFrame } from './EvidenceFrame'
 import { RibbonGlow } from './RibbonGlow'
@@ -20,33 +21,12 @@ type Run = {
 
 const samplePrompt = 'What’s in the sample checkout?'
 
-async function postSession(path: string, signal: AbortSignal, body?: { checkoutUrl: string }) {
-  const response = await fetch(path, {
-    method: 'POST',
-    signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
-    ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-  }).catch(() => {
-    signal.throwIfAborted()
-    throw new Error('Couldn’t reach the checkout service. Try the sample checkout.')
-  })
-  if (response.status === 404) throw new Error('Live checkout is unavailable on this build. Try the sample checkout.')
-  const payload = await response.json().catch(() => null)
-  if (!response.ok) {
-    throw new Error(payload?.error?.code === 'unsupported_checkout'
-      ? 'This merchant is outside the supported checkout list. Try the sample checkout.'
-      : 'The checkout service couldn’t start or continue the run. Try the sample checkout.')
-  }
-  const { sessionEnvelopeSchema } = await import('../../lib/contracts')
-  const parsed = sessionEnvelopeSchema.safeParse(payload)
-  if (!parsed.success) throw new Error('The checkout service returned an incomplete trace. Try the sample checkout.')
-  return parsed.data
-}
-
 function Activity({ run, selected, onSelect }: { run: Run; selected: Step; onSelect: (id: Step['id']) => void }) {
   const selectedIndex = steps.findIndex((step) => step.id === selected.id)
   const source = run.mode === 'sample' ? 'replay' : run.envelope?.session.source
   const sourceLabel = source === 'replay' ? 'Demo replay'
     : source === 'sandbox' ? 'Sandbox checkout' : source === 'live' ? 'Live checkout' : 'Checkout request'
+  const hint = run.envelope?.events.find((event) => event.type === 'merchant_hint')
 
   return (
     <section className={styles.activity} aria-labelledby="activity-heading">
@@ -57,6 +37,7 @@ function Activity({ run, selected, onSelect }: { run: Run; selected: Step; onSel
           {sourceLabel} <span className={styles.statusDivider} aria-hidden="true">/</span> {run.completed} of {steps.length} steps
         </p>
       </header>
+      {hint && <p className={styles.runStatus}>{hint.message}</p>}
       <div className={styles.activityBody}>
         <ActivityGraph completed={run.completed} pending={run.pending} selected={selected.id} onSelect={onSelect} />
         <EvidenceFrame run={run} step={selected} done={selectedIndex < run.completed} />
@@ -64,11 +45,16 @@ function Activity({ run, selected, onSelect }: { run: Run; selected: Step; onSel
       {source === 'replay' && run.completed === steps.length && (
         <Link className={styles.reviewLink} href="/scene-preview">Review the sample in 3D<span className={styles.arrow} aria-hidden="true" /></Link>
       )}
+      {run.mode === 'merchant' && run.envelope?.session.baseline && (
+        <Link className={styles.reviewLink} href={`/scene-preview?session=${encodeURIComponent(run.envelope.session.id)}`}>
+          Review checkout in 3D<span className={styles.arrow} aria-hidden="true" />
+        </Link>
+      )}
     </section>
   )
 }
 
-export function CheckoutStudio({ sample, landing = false }: { sample: SessionEnvelope; landing?: boolean }) {
+export function CheckoutStudio({ sample }: { sample: SessionEnvelope }) {
   const [value, setValue] = useState('')
   const [run, setRun] = useState<Run | null>(null)
   const [selection, setSelection] = useState<Step['id'] | null>(null)
@@ -76,7 +62,23 @@ export function CheckoutStudio({ sample, landing = false }: { sample: SessionEnv
   const input = useRef<HTMLInputElement>(null)
   const request = useRef<AbortController>(null)
 
-  useEffect(() => () => request.current?.abort(), [])
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('session')
+    if (id) {
+      const controller = new AbortController()
+      request.current = controller
+      const path = '/api/sessions/' + encodeURIComponent(id)
+      void checkoutApi(path, controller.signal, undefined, 'GET').then((envelope) => (
+        finishCheckout(envelope, controller.signal, (next) => {
+          setRun({ mode: 'merchant', envelope: next, completed: observedSteps(next), pending: next.session.stage === 'observing' })
+          if (next.session.stage === 'failed') setError(next.session.error?.message ?? 'The checkout could not be read.')
+        })
+      )).catch((err: Error) => {
+        if (!controller.signal.aborted) setError(err.message)
+      })
+    }
+    return () => request.current?.abort()
+  }, [])
 
   useEffect(() => {
     if (run?.mode !== 'sample' || !run.pending) return
@@ -90,6 +92,7 @@ export function CheckoutStudio({ sample, landing = false }: { sample: SessionEnv
 
   function startSample(keepComposerFocus = false) {
     request.current?.abort()
+    window.history.replaceState(null, '', '/studio')
     if (keepComposerFocus) input.current?.focus({ preventScroll: true })
     setValue(samplePrompt)
     setSelection(null)
@@ -99,6 +102,7 @@ export function CheckoutStudio({ sample, landing = false }: { sample: SessionEnv
 
   function reset() {
     request.current?.abort()
+    window.history.replaceState(null, '', '/studio')
     setRun(null)
     setSelection(null)
     setValue('')
@@ -106,7 +110,7 @@ export function CheckoutStudio({ sample, landing = false }: { sample: SessionEnv
     input.current?.focus()
   }
 
-  async function startCheckout(url: string) {
+  async function startCheckout(body: CreateSessionRequest) {
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
@@ -115,22 +119,12 @@ export function CheckoutStudio({ sample, landing = false }: { sample: SessionEnv
     setRun({ mode: 'merchant', envelope: null, completed: 0, pending: true })
 
     try {
-      let envelope = await postSession('/api/sessions', controller.signal, { checkoutUrl: url })
-      for (let poll = 0; ; poll += 1) {
-        controller.signal.throwIfAborted()
-        const pending = envelope.session.stage === 'observing'
-        setRun({ mode: 'merchant', envelope, completed: observedSteps(envelope), pending })
-        if (!pending) {
-          if (envelope.session.stage === 'failed') setError('The checkout could not be read. Try the sample checkout.')
-          return
-        }
-        if (poll >= 65) throw new Error('The checkout is taking longer than expected. Try the sample checkout.')
-        await new Promise((resolve) => window.setTimeout(resolve, 1800))
-        controller.signal.throwIfAborted()
-        const path = '/api/sessions/' + encodeURIComponent(envelope.session.id) + '/sync?after=' + envelope.cursor
-        const next = await postSession(path, controller.signal)
-        envelope = { ...next, events: [...envelope.events, ...next.events] }
-      }
+      const envelope = await checkoutApi('/api/sessions', controller.signal, body)
+      window.history.replaceState(null, '', `/studio?session=${encodeURIComponent(envelope.session.id)}`)
+      await finishCheckout(envelope, controller.signal, (next) => {
+        setRun({ mode: 'merchant', envelope: next, completed: observedSteps(next), pending: next.session.stage === 'observing' })
+        if (next.session.stage === 'failed') setError(next.session.error?.message ?? 'The checkout could not be read.')
+      })
     } catch (err) {
       if (controller.signal.aborted) return
       setError(err instanceof Error ? err.message : 'The checkout could not be read. Try the sample checkout.')
@@ -143,17 +137,15 @@ export function CheckoutStudio({ sample, landing = false }: { sample: SessionEnv
     if (run?.pending) return
     const target = checkoutInput(value)
     if (target.kind === 'sample') startSample()
-    else if (target.kind === 'merchant') void startCheckout(target.url)
+    else if (target.kind === 'merchant') void startCheckout({ checkoutUrl: target.url })
     else setError('Paste an HTTPS checkout link or try the sample checkout.')
   }
 
   const latest = Math.max(0, (run?.completed ?? 0) - 1)
   const selected = steps.find((step) => step.id === selection) ?? steps[latest]
-  const showRibbon = landing && !run
-
   return (
-    <div className={styles.studio} data-running={Boolean(run)} data-landing={showRibbon || undefined}>
-      {showRibbon && <RibbonGlow />}
+    <div className={`${styles.studio} hidn-shell`} data-running={Boolean(run)}>
+      <RibbonGlow variant={run ? 'trace' : 'comparison'} />
       <header className={styles.header}>
         <Link href="/" className={styles.wordmark} aria-label="hidn. home">hidn<span>.</span></Link>
         <div className={styles.headerActions}>
@@ -180,6 +172,9 @@ export function CheckoutStudio({ sample, landing = false }: { sample: SessionEnv
             {(run?.mode !== 'sample' || error) && (
               <div className={styles.composerFooter}>
                 {run?.mode !== 'sample' && <button type="button" onClick={(event) => startSample(event.detail === 0)}>Try the sample checkout<span className={styles.arrow} aria-hidden="true" /></button>}
+                {!run?.pending && run?.mode !== 'sample' && (
+                  <button type="button" onClick={() => void startCheckout({ demo: 'sandbox' })}>Open agent sandbox</button>
+                )}
                 {error && <p id="checkout-input-error" role="alert">{error}</p>}
               </div>
             )}

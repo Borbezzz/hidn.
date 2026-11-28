@@ -6,7 +6,15 @@
 
 hidn. turns a checkout into a stack of expenses you can pull apart. Open a checkout, see what makes up the total, and drag away an optional extra. When you approve the change, an H Company browser agent updates the cart. A fresh read of the checkout shows whether the price on the merchant page matches the price hidn. projected.
 
-The first user is a shopper reviewing one checkout before paying. The demo starts with a guest cart, removes one preselected add-on, and ends at the merchant's pre-payment review. The MVP supports one controlled checkout and one approved live guest flow if it passes rehearsal. Purchases, payment details, account sign-in, coupons, and cross-merchant comparison are outside the MVP.
+The first checkout demo starts with a guest cart, removes one preselected add-on, and ends at the merchant's pre-payment review. The controlled checkout is the only cart the app can change. Purchases, payment details, account sign-in, and coupons are outside the checkout MVP.
+
+### Flight comparison
+
+The home page collects a route, dates, trip type, and travel preferences. The shopper can start with an example, describe a trip, paste a Google Flights link, or enter details directly. Missing details can be corrected before search. The sample trip provides a deterministic way to rehearse the full comparison.
+
+Search shows the source and its progress around the confirmed itinerary. Each sourced fare or charge drops into its tower as it arrives. Required charges use green, add-ons use yellow, and discretionary extras use red. Keep the home page's dark palette and use a quieter Ribbon Glow behind matte glass. The review carries forward the same fare layers. Focusing an equivalent layer highlights it across towers. Selecting a layer shows its source capture or dated quote. Dragging an optional layer to the tray updates the projection and can be undone.
+
+Live flight research is read-only. Public fare quotes may exclude optional extras, and only individually confirmed amounts get their own slabs. Show a separate time-cost estimate when both the traveller's value per hour and the observed connection duration are available.
 
 ## London judging priorities
 
@@ -207,7 +215,7 @@ type CheckoutSession = {
 type ProgressEvent = {
   seq: number
   at: string
-  type: 'cart_opened' | 'summary_read' | 'change_started' | 'change_applied'
+  type: 'merchant_hint' | 'cart_opened' | 'summary_read' | 'change_started' | 'change_applied'
     | 'verification_started' | 'verification_finished' | 'run_failed'
   message: string
   evidenceIds?: string[]

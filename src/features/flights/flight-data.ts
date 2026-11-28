@@ -1,15 +1,33 @@
 import type { Expense } from '../../lib/contracts'
 
+export const maxFlightFlexDays = 30
+
 export type FlightRequest = {
   origin: string
   destination: string
   departure: string
   returnDate: string
   trip: 'return' | 'one-way'
+  flexDays?: number
   fareClass: 'Economy' | 'Premium economy' | 'Business' | 'First'
   travellers: number
   seat: 'Any seat' | 'Window' | 'Aisle'
   baggage: 'Personal item' | 'Cabin bag' | 'Checked bag'
+  maxStops?: 'any' | '0' | '1'
+  maxLayoverHours?: number
+  timeValuePerHour?: number
+  flightUrl?: string
+}
+
+export type FlightItinerary = { prompt: string; requests: FlightRequest[] }
+
+export type FlightChargeEvidence = {
+  sourceUrl?: string
+  sourceName?: string
+  excerpt: string
+  capturedAt?: string
+  imageUrl?: string
+  annotation?: string
 }
 
 export type FlightOption = {
@@ -18,20 +36,35 @@ export type FlightOption = {
   departureTime: string
   arrivalTime: string
   duration: string
+  origin?: string
+  destination?: string
+  departureDate?: string
+  returnDate?: string
   agentNote: string
   expenses: readonly Expense[]
+  currency?: string
+  sourceUrl?: string
+  sourceName?: string
+  stops?: number
+  layoverMinutes?: number
+  evidence?: Record<string, FlightChargeEvidence>
 }
 
-export const sampleFlightRequest: FlightRequest = {
+const sampleOutbound: FlightRequest = {
   origin: 'London',
-  destination: 'Lisbon',
-  departure: '2026-12-04',
-  returnDate: '2026-12-07',
-  trip: 'return',
+  destination: 'San Francisco',
+  departure: '2027-02-08',
+  returnDate: '',
+  trip: 'one-way',
   fareClass: 'Economy',
   travellers: 1,
   seat: 'Window',
   baggage: 'Cabin bag',
+}
+
+export const sampleFlightItinerary: FlightItinerary = {
+  prompt: 'One-way London to San Francisco on 8 February 2027, then San Francisco to Sydney on 15 February 2027. Economy with a cabin bag and a window seat.',
+  requests: [sampleOutbound, { ...sampleOutbound, origin: 'San Francisco', destination: 'Sydney', departure: '2027-02-15' }],
 }
 
 function flightCharges(fare: number, taxes: number, bag: number, seat: number): readonly Expense[] {
@@ -61,8 +94,33 @@ export const flightOptions: readonly FlightOption[] = [
   },
 ]
 
+export const sampleFlightOptions: readonly (readonly FlightOption[])[] = [
+  [
+    { ...flightOptions[0], departureTime: '10:15', arrivalTime: '13:25', duration: '11h 10m',
+      expenses: flightCharges(31_500, 12_400, 2_800, 1_200) },
+    { ...flightOptions[1], departureTime: '11:40', arrivalTime: '14:30', duration: '10h 50m',
+      expenses: flightCharges(32_000, 11_100, 1_200, 800) },
+    { ...flightOptions[2], departureTime: '14:10', arrivalTime: '17:40', duration: '11h 30m',
+      expenses: flightCharges(34_600, 12_300, 800, 500) },
+  ],
+  [
+    { ...flightOptions[0], departureTime: '22:55', arrivalTime: '09:00 +2', duration: '15h 05m',
+      expenses: flightCharges(43_000, 9_600, 2_800, 1_200) },
+    { ...flightOptions[1], departureTime: '21:40', arrivalTime: '08:00 +2', duration: '15h 20m',
+      expenses: flightCharges(43_500, 8_300, 1_200, 800) },
+    { ...flightOptions[2], departureTime: '23:20', arrivalTime: '09:30 +2', duration: '15h 10m',
+      expenses: flightCharges(46_000, 8_100, 800, 500) },
+  ],
+]
+
 const format = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' })
 
-export function formatFlightMoney(minor: number) {
-  return format.format(minor / 100)
+export function formatFlightMoney(minor: number, currency = 'GBP') {
+  const money = currency === 'GBP' ? format : new Intl.NumberFormat('en-GB', { style: 'currency', currency })
+  return money.format(minor / 10 ** (money.resolvedOptions().maximumFractionDigits ?? 2))
+}
+
+export function flightChargeTone(expense: Expense) {
+  if (!expense.removable) return 'required'
+  return expense.id === 'seat' || /insurance|protection|priority|meal/i.test(expense.label) ? 'extra' : 'addon'
 }

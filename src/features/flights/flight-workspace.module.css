@@ -1,24 +1,17 @@
 .page {
-  --flight-bg: #f6f5f1;
-  --flight-ink: #181923;
-  --flight-muted: #555b68;
-  --flight-accent: #2c4ab8;
-  min-height: 100svh;
-  color-scheme: light;
-  color: var(--flight-ink);
-  background: var(--flight-bg);
+  --flight-bg: var(--hidn-night);
+  --flight-ink: var(--hidn-light);
+  --flight-muted: var(--hidn-subtle);
+  --flight-accent: var(--hidn-lavender);
+  --flight-glass: var(--hidn-glass);
+  --flight-shadow: var(--hidn-glass-shadow);
+  --flight-required: #49cba2;
+  --flight-addon: #f2c969;
+  --flight-extra: #fb8780;
 }
 
-.page[data-step='intake'] {
-  --flight-bg: #0b0a10;
-  --flight-ink: #f7f5ff;
-  --flight-muted: #cbc6da;
-  --flight-accent: #c5b8ff;
-  position: relative;
-  isolation: isolate;
-  color-scheme: dark;
-  background: radial-gradient(ellipse at 77% 64%, #251d3e, transparent 58%), var(--flight-bg);
-}
+.page[data-step='trace'] { --hidn-glow-position: 18% 36%; }
+.page[data-step='comparison'] { --hidn-glow-position: 82% 21%; }
 
 .page :focus-visible {
   outline-color: var(--flight-accent);
@@ -56,4 +49,28 @@
 
 .page[data-step='comparison'] .main {
   --checkout-viewport-height: clamp(18rem, 36svh, 24rem);
+}
+
+.legs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .5rem;
+  margin: 1rem auto;
+  padding-inline: 1rem;
+}
+
+.legs button {
+  min-height: 44px;
+  padding: .45rem .9rem;
+  border: 0;
+  border-radius: .65rem;
+  background: var(--flight-glass);
+  color: var(--flight-muted);
+  cursor: pointer;
+}
+
+.legs button[aria-pressed='true'] {
+  background: var(--flight-accent);
+  color: var(--flight-bg);
 }

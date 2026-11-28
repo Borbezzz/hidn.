@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from 'react'
 import { RibbonGlow } from '../checkout-activity/RibbonGlow'
 import { FlightIntake } from './FlightIntake'
 import { FlightTrace } from './FlightTrace'
-import type { FlightRequest } from './flight-data'
+import type { FlightItinerary, FlightOption } from './flight-data'
+import type { FlightSearchMode } from './flight-search'
 import styles from './flight-workspace.module.css'
 
 const FlightComparison = dynamic(() => import('./FlightComparison').then((module) => module.FlightComparison), {
@@ -14,42 +15,92 @@ const FlightComparison = dynamic(() => import('./FlightComparison').then((module
 })
 
 type Journey =
-  | { step: 'intake'; request: FlightRequest | null }
-  | { step: 'trace' | 'comparison'; request: FlightRequest }
+  | { step: 'intake'; itinerary: FlightItinerary | null; mode: FlightSearchMode }
+  | { step: 'trace' | 'comparison'; itinerary: FlightItinerary; mode: FlightSearchMode
+      activeLeg: number; results: (readonly FlightOption[])[] }
 
 export function FlightWorkspace() {
-  const [journey, setJourney] = useState<Journey>({ step: 'intake', request: null })
+  const [journey, setJourney] = useState<Journey>({ step: 'intake', itinerary: null, mode: 'live' })
   const main = useRef<HTMLElement>(null)
-  const { step, request } = journey
+  const { step, itinerary, mode } = journey
+  const activeLeg = journey.step === 'intake' ? 0 : journey.activeLeg
 
   useEffect(() => {
-    if (!request) return
+    if (!itinerary) return
     window.scrollTo(0, 0)
     if (!main.current?.contains(document.activeElement)) main.current?.focus({ preventScroll: true })
-  }, [step, request])
+  }, [step, itinerary, activeLeg])
 
   function editTrip() {
-    setJourney({ step: 'intake', request })
+    setJourney({ step: 'intake', itinerary, mode })
+  }
+
+  function finishLeg(index: number, options: readonly FlightOption[]) {
+    setJourney((current) => {
+      if (current.step !== 'trace' || index !== current.activeLeg) return current
+      const results = [...current.results]
+      results[index] = options
+      if (results.length === current.itinerary.requests.length) {
+        const firstWithFares = results.findIndex((fares) => fares.length > 0)
+        return { ...current, step: 'comparison', results, activeLeg: options.length && current.results[index] ? index : Math.max(0, firstWithFares) }
+      }
+      return { ...current, results, activeLeg: index + 1 }
+    })
   }
 
   return (
-    <div className={styles.page} data-step={step}>
-      {step === 'intake' && <RibbonGlow />}
+    <div className={`${styles.page} hidn-shell`} data-step={step}>
+      <RibbonGlow variant={step} />
       <header className={styles.header}>
         <Link href="/" aria-label="hidn. home" className={styles.wordmark} onClick={editTrip}>hidn<span>.</span></Link>
         <Link href="/studio" className={styles.checkout} prefetch={false}>Checkout Studio</Link>
       </header>
       <main className={styles.main} ref={main} tabIndex={-1}>
-        {step === 'intake' ? (
-          <FlightIntake initialRequest={request} onSearch={(request) => setJourney({ step: 'trace', request })} />
+        {journey.step === 'intake' ? (
+          <FlightIntake initialItinerary={journey.itinerary} initialMode={mode} onSearch={(itinerary, mode) => {
+            setJourney({ step: 'trace', itinerary, mode, activeLeg: 0, results: [] })
+          }} />
         ) : (
           <>
-            <div hidden={step === 'comparison'}>
-              <FlightTrace request={request} onBack={editTrip}
-                onComplete={() => setJourney({ step: 'comparison', request })} />
-            </div>
-            {step === 'comparison' && (
-              <FlightComparison request={request} onBack={() => setJourney({ step: 'trace', request })} />
+            {journey.itinerary.requests.slice(0, journey.results.length + 1).map((request, index) => {
+              const nextLeg = index + 1 < journey.itinerary.requests.length && journey.results.length < journey.itinerary.requests.length
+              return (
+                <div key={index} hidden={step !== 'trace' || index !== activeLeg}>
+                  <FlightTrace request={request} mode={mode} active={step === 'trace' && index === activeLeg}
+                    legLabel={journey.itinerary.requests.length > 1 ? `Leg ${index + 1} of ${journey.itinerary.requests.length}` : undefined}
+                    nextLabel={nextLeg ? 'Next leg' : 'Compare fares'}
+                    canContinueWithoutFares={nextLeg || journey.results.some((fares, leg) => leg !== index && fares.length > 0)}
+                    onBack={editTrip} onComplete={(options) => finishLeg(index, options)} />
+                </div>
+              )
+            })}
+            {journey.results.length === journey.itinerary.requests.length && (
+              <div hidden={step !== 'comparison'}>
+                {journey.results.length > 1 && (
+                  <nav aria-label="Itinerary legs" className={styles.legs}>
+                    {journey.itinerary.requests.map((request, index) => (
+                      <button type="button" key={index} aria-pressed={index === activeLeg}
+                        onClick={() => setJourney({ ...journey, activeLeg: index })}>
+                        {request.origin} → {request.destination}
+                      </button>
+                    ))}
+                  </nav>
+                )}
+                {journey.results.map((options, index) => (
+                  <div key={index} hidden={index !== activeLeg}>
+                    {options.length ? (
+                      <FlightComparison request={journey.itinerary.requests[index]} mode={mode} options={options}
+                        active={step === 'comparison' && index === activeLeg}
+                        onBack={() => setJourney({ ...journey, step: 'trace' })} />
+                    ) : (
+                      <div className={styles.loading}>
+                        <p>No fares found for this leg.</p>
+                        <button type="button" onClick={() => setJourney({ ...journey, step: 'trace' })}>Back to activity</button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
             )}
           </>
         )}

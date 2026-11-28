@@ -128,7 +128,7 @@ function uniformLocations(gl: WebGL2RenderingContext, program: WebGLProgram, nam
   return Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(program, name)]))
 }
 
-export function RibbonGlow() {
+export function RibbonGlow({ variant = 'intake' }: { variant?: 'intake' | 'trace' | 'comparison' }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -300,5 +300,5 @@ export function RibbonGlow() {
     }
   }, [])
 
-  return <canvas ref={canvasRef} className={styles.ribbon} aria-hidden="true" />
+  return <canvas ref={canvasRef} className={styles.ribbon} data-variant={variant} aria-hidden="true" />
 }

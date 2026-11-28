@@ -1,0 +1,88 @@
+import { lookup } from 'node:dns/promises'
+import { BlockList } from 'node:net'
+import type { FlightRequest } from '../../features/flights/flight-data.ts'
+import { isGoogleFlightsUrl, publicFlightUrl, shiftFlightDate } from '../../features/flights/flight-request.ts'
+
+export type FlightSource = { id: string; label: string; url: string }
+const source = (id: string, label: string, url: string): FlightSource => ({ id, label, url })
+const globalSources = [
+  source('google', 'Google Flights', 'https://www.google.com/travel/flights'),
+  source('skyscanner', 'Skyscanner', 'https://www.skyscanner.com/flights'),
+  source('kayak', 'KAYAK', 'https://www.kayak.com/flights'),
+  source('expedia', 'Expedia', 'https://www.expedia.com/Flights'),
+  source('momondo', 'momondo', 'https://www.momondo.com/flights'),
+  source('kiwi', 'Kiwi.com', 'https://www.kiwi.com/en/'),
+  source('trip', 'Trip.com', 'https://www.trip.com/flights/'),
+]
+const regionalSources = {
+  uk: [
+    source('cheapflights', 'Cheapflights UK', 'https://www.cheapflights.co.uk/'),
+    source('travelsupermarket', 'TravelSupermarket', 'https://www.travelsupermarket.com/en-gb/flights/'),
+  ],
+  us: [
+    source('priceline', 'Priceline', 'https://www.priceline.com/flights'),
+    source('orbitz', 'Orbitz', 'https://www.orbitz.com/Flights'),
+  ],
+  au: [
+    source('webjet', 'Webjet', 'https://www.webjet.com.au/flights/'),
+    source('flightcentre', 'Flight Centre', 'https://www.flightcentre.com.au/flights'),
+  ],
+}
+
+export function flightSources(origin: string) {
+  // shortcut: Market selection recognises common departure airports and cities; expand via an airport directory when coverage matters.
+  const market = /\b(london|manchester|edinburgh|birmingham|bristol|glasgow|belfast|lon|lhr|lgw|ltn|stn|lcy|man|edi|bhx|brs|gla|bfs|uk)\b/i.test(origin) ? 'uk'
+    : /\b(san francisco|new york|los angeles|chicago|seattle|boston|miami|sfo|jfk|lga|ewr|lax|ord|sea|bos|mia|us|usa)\b/i.test(origin) ? 'us'
+      : /\b(sydney|melbourne|brisbane|perth|adelaide|syd|mel|bne|per|adl|australia)\b/i.test(origin) ? 'au' : undefined
+  if (!market) return globalSources
+
+  const urls = market === 'uk' ? {
+    skyscanner: 'https://www.skyscanner.net/flights', kayak: 'https://www.kayak.co.uk/flights',
+    expedia: 'https://www.expedia.co.uk/Flights',
+  } : market === 'au' ? {
+    skyscanner: 'https://www.skyscanner.com.au/flights', kayak: 'https://www.kayak.com.au/flights',
+    expedia: 'https://www.expedia.com.au/Flights',
+  } : {}
+  const localUrls: Record<string, string | undefined> = urls
+  return [...globalSources.map((entry) => ({ ...entry, url: localUrls[entry.id] ?? entry.url })), ...regionalSources[market]]
+}
+
+const blockedAddresses = new BlockList()
+for (const [ip, prefix] of [
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
+  ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.168.0.0', 16],
+  ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 3],
+] as const) blockedAddresses.addSubnet(ip, prefix)
+for (const [ip, prefix] of [['2001::', 23], ['2001:db8::', 32], ['2002::', 16], ['3fff::', 20]] as const) {
+  blockedAddresses.addSubnet(ip, prefix, 'ipv6')
+}
+const globalV6 = new BlockList()
+globalV6.addSubnet('2000::', 3, 'ipv6')
+
+export async function linkedFlightSource(value: string): Promise<FlightSource | undefined> {
+  const url = publicFlightUrl(value)
+  if (!url) return
+  if (isGoogleFlightsUrl(url.href)) return source('google', 'Google Flights', url.href)
+  const addresses = await lookup(url.hostname, { all: true }).catch(() => [])
+  if (!addresses.length || !addresses.every(({ address, family }) => family === 4
+    ? !blockedAddresses.check(address) : globalV6.check(address, 'ipv6') && !blockedAddresses.check(address, 'ipv6'))) return
+  return source('linked', url.hostname.replace(/^www\./, ''), url.href)
+}
+
+export function isFlightSourcePage(entry: FlightSource, value: string) {
+  if (entry.id === 'google') return isGoogleFlightsUrl(value)
+  return publicFlightUrl(value)?.hostname.replace(/^www\./, '') === new URL(entry.url).hostname.replace(/^www\./, '')
+}
+
+const londonDate = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone: 'Europe/London' })
+
+export function flightDateSamples(request: FlightRequest, today = londonDate.format(new Date())) {
+  const flex = request.flexDays ?? 0
+  // shortcut: Sample up to five dates from the window; search every day if a bulk date API is available.
+  const halfway = Math.round(flex / 2)
+  const offsets = [...new Set([0, -flex, -halfway, halfway, flex])]
+  return offsets.map((offset) => ({
+    departure: shiftFlightDate(request.departure, offset),
+    returnDate: request.trip === 'return' ? shiftFlightDate(request.returnDate, offset) : '',
+  })).filter(({ departure }) => departure >= today)
+}

@@ -140,7 +140,7 @@ const progressEventSchema = z.strictObject({
   seq: z.int().positive(),
   at: timeSchema,
   type: z.enum([
-    'cart_opened', 'summary_read', 'change_started', 'change_applied',
+    'merchant_hint', 'cart_opened', 'summary_read', 'change_started', 'change_applied',
     'verification_started', 'verification_finished', 'run_failed',
   ]),
   message: z.string().min(1),

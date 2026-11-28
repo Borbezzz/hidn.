@@ -1,61 +1,99 @@
 import Image from 'next/image'
+import { useState } from 'react'
 import type { Expense } from '../../lib/contracts'
-import { formatFlightMoney, type FlightOption } from './flight-data'
+import { flightChargeTone, formatFlightMoney, type FlightOption } from './flight-data'
+import type { FlightSearchMode } from './flight-search'
 import styles from './flight-evidence.module.css'
 
 const captureWidth = 520
 const captureHeight = 352
-// The captures share a fixed order summary layout so the highlight scales with the image.
+// The sample order summaries share a fixed row layout so the annotation scales with the capture.
 const firstChargeTop = 138
 const chargeHeight = 36
+const capturedAtFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/London' })
 
-export function FlightEvidence({ fare, expense }: { fare: FlightOption; expense: Expense | null }) {
-  const row = fare.expenses.findIndex(({ id }) => id === expense?.id)
-  const charge = fare.expenses[row]
-  const total = fare.expenses.reduce((sum, { amountMinor }) => sum + amountMinor, 0)
-  const summary = fare.expenses.map(({ label, amountMinor }) => `${label} ${formatFlightMoney(amountMinor)}`).join(', ')
+function publicUrl(value?: string) {
+  if (!value) return undefined
+  try {
+    const url = new URL(value)
+    if (url.protocol === 'https:' && !url.username && !url.password) return url.href
+  } catch {
+    return undefined
+  }
+}
+
+function imageSource(value?: string) {
+  if (value?.startsWith('/api/flights/') || /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(value ?? '')) return value
+  return publicUrl(value)
+}
+
+export function FlightEvidence({ fare, expense, mode }: { fare: FlightOption; expense: Expense; mode: FlightSearchMode }) {
+  const [failedImage, setFailedImage] = useState<string>()
+  const demo = mode === 'demo'
+  const row = fare.expenses.findIndex(({ id }) => id === expense.id)
+  const evidence = fare.evidence?.[expense.id] ?? expense.evidenceIds.map((id) => fare.evidence?.[id]).find(Boolean)
+  const source = publicUrl(evidence?.sourceUrl ?? fare.sourceUrl)
+  const sourceName = evidence?.sourceName ?? fare.sourceName ?? fare.airline
+  const capture = demo && !evidence ? `/flight-evidence/${fare.id}.webp` : imageSource(evidence?.imageUrl)
+  const image = capture !== failedImage ? capture : undefined
+  const capturedAt = evidence?.capturedAt ? new Date(evidence.capturedAt) : null
+  const amount = formatFlightMoney(expense.amountMinor, fare.currency)
+  const tone = flightChargeTone(expense)
+  const category = tone === 'required' ? 'Required' : tone === 'addon' ? 'Add-on' : 'Extra'
+  const summary = demo ? fare.expenses.map(({ label, amountMinor }) => `${label} ${formatFlightMoney(amountMinor, fare.currency)}`).join(', ') : null
 
   return (
-    <section className={styles.evidence} aria-label="Checkout evidence">
+    <section className={styles.evidence} aria-label="Fare evidence" aria-live="polite">
       <div className={styles.heading}>
-        <h2>Checkout evidence</h2>
-        <span>Sample capture</span>
+        <span>{sourceName} · {demo ? 'Sample checkout' : image ? 'Source capture' : 'Fare evidence'}</span>
+        <h2>{expense.label}</h2>
+        <p>{amount}<span data-tone={tone}>{category}</span></p>
       </div>
       <figure className={styles.figure}>
-        <div className={styles.frame}>
-          <Image
-            className={styles.capture}
-            src={`/flight-evidence/${fare.id}.webp`}
-            alt={`${fare.airline} demo order summary. ${summary}. Total ${formatFlightMoney(total)} per traveller.`}
-            width={captureWidth}
-            height={captureHeight}
-            unoptimized
-          />
-          {charge && (
-            <span
-              className={styles.highlight}
-              style={{
-                insetBlockStart: `${(firstChargeTop + row * chargeHeight) / captureHeight * 100}%`,
-                blockSize: `${chargeHeight / captureHeight * 100}%`,
-              }}
-              aria-hidden="true"
+        {image && (
+          <div className={styles.frame} data-demo={demo}>
+            <Image
+              className={styles.capture}
+              src={image}
+              alt={demo ? `${fare.airline} demo order summary. ${summary}.` : `${sourceName} fare capture for ${fare.airline}`}
+              width={captureWidth}
+              height={captureHeight}
+              unoptimized
+              referrerPolicy="no-referrer"
+              onError={() => setFailedImage(image)}
             />
-          )}
-        </div>
-        <figcaption className={styles.caption} aria-live="polite">
-          {charge ? (
-            <>
-              <div className={styles.charge}>
-                <strong>{charge.label}</strong>
-                <span>{formatFlightMoney(charge.amountMinor)}</span>
+            {demo && row >= 0 && (
+              <span
+                className={styles.highlight}
+                style={{
+                  insetBlockStart: `${(firstChargeTop + row * chargeHeight) / captureHeight * 100}%`,
+                  blockSize: `${chargeHeight / captureHeight * 100}%`,
+                }}
+                aria-hidden="true"
+              />
+            )}
+          </div>
+        )}
+        {demo && !image && (
+          <dl className={styles.sampleReceipt}>
+            {fare.expenses.map(({ id, label, amountMinor }) => (
+              <div key={id} data-selected={id === expense.id}>
+                <dt>{label}</dt><dd>{formatFlightMoney(amountMinor, fare.currency)}</dd>
               </div>
-              <p>{charge.removable ? 'Optional charge' : 'Required charge'} in the order summary</p>
-            </>
-          ) : (
-            <p>Select a price layer to see where the charge appears.</p>
-          )}
+            ))}
+          </dl>
+        )}
+        <figcaption className={styles.caption}>
+          {evidence?.excerpt && <p>{evidence.excerpt}</p>}
+          {evidence?.annotation && <p>{evidence.annotation}</p>}
+          {demo && <p>{category} charge in the sample order summary.</p>}
+          {!demo && !evidence && <p>No separate capture was available for this charge.</p>}
         </figcaption>
       </figure>
+      {capturedAt && !Number.isNaN(capturedAt.getTime()) && (
+        <time className={styles.captureTime} dateTime={capturedAt.toISOString()}>Read {capturedAtFormat.format(capturedAt)} London time</time>
+      )}
+      {source && <a className={styles.source} href={source} target="_blank" rel="noopener noreferrer">Open source <span aria-hidden="true">↗</span></a>}
     </section>
   )
 }

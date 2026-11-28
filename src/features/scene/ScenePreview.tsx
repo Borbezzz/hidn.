@@ -3,46 +3,61 @@
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import type { SceneView, SessionEnvelope, Snapshot } from '../../lib/contracts'
+import { RibbonGlow } from '../checkout-activity/RibbonGlow'
+import { displayMoney } from '../checkout-activity/studio-data'
 import { CheckoutScene } from './CheckoutScene'
 import styles from './scene-preview.module.css'
 
-const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' })
-const money = (minor: number) => gbp.format(minor / 100)
-
-export function ScenePreview({ baseline, merchant, replay }: {
+export function ScenePreview({ baseline, merchant, replay, session, onApply, submitting, error }: {
   baseline: Snapshot
   merchant: string
-  replay: SessionEnvelope
+  replay?: SessionEnvelope
+  session?: SessionEnvelope
+  onApply?: (removeIds: string[]) => void
+  submitting?: boolean
+  error?: string | null
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [removeIds, setRemoveIds] = useState<string[]>([])
-  const [view, setView] = useState<SceneView>('stack')
+  const [draft, setRemoveIds] = useState<string[]>([])
+  const [view, setView] = useState<SceneView>(session?.session.approved ? 'treemap' : 'stack')
   const [settledView, setSettledView] = useState<SceneView>('stack')
   const [played, setPlayed] = useState(false)
   const stage = useRef<HTMLDivElement>(null)
   const resultHeading = useRef<HTMLHeadingElement>(null)
+  const source = session?.session.source
+  const details = session?.session ?? replay?.session
+  const approved = details?.approved
+  const removeIds = session && approved ? approved.removeIds : draft
+  const pending = submitting || session?.session.stage === 'applying' || session?.session.stage === 'verifying'
   const transitioning = view !== settledView
-  const canEdit = view === 'stack' && !transitioning
+  const canEdit = view === 'stack' && !transitioning && !pending && (!session || session.session.stage === 'ready')
   const hasChanges = removeIds.length > 0
   const savings = baseline.lines.reduce((sum, line) => (
     removeIds.includes(line.id) ? sum + line.amountMinor : sum
   ), 0)
+  const money = (minor: number, currency = baseline.currency) => displayMoney(minor, currency)
   const current = money(baseline.totalMinor)
-  const projected = money(baseline.totalMinor - savings)
-  const { approved, result, evidence } = replay.session
+  const projected = money(approved && session ? approved.projectedTotalMinor : baseline.totalMinor - savings)
+  const result = details?.result
+  const evidence = details?.evidence
   const canReplay = view === 'treemap' && !transitioning && result && approved
     && removeIds.length === approved.removeIds.length && approved.removeIds.every((id) => removeIds.includes(id))
-  const outcome = played ? result : null
+  const canApply = session?.session.stage === 'ready' && view === 'treemap' && !transitioning && hasChanges && !pending
+  const outcome = played || session ? result : null
   const observed = outcome?.observed
   const changedLine = observed?.lines.find((line) => baseline.lines.some(
     (before) => before.id === line.id && before.amountMinor !== line.amountMinor,
   ))
-  const read = evidence.find((entry) => entry.id === (changedLine?.evidenceIds[0] ?? observed?.totalEvidenceId))
-  const difference = observed && approved ? observed.totalMinor - approved.projectedTotalMinor : null
+  const read = evidence?.find((entry) => entry.id === (changedLine?.evidenceIds[0] ?? observed?.totalEvidenceId))
+    ?? evidence?.find((entry) => entry.id === observed?.totalEvidenceId)
+  const difference = observed?.currency === baseline.currency && approved ? observed.totalMinor - approved.projectedTotalMinor : null
+  const selected = baseline.lines.find((line) => line.id === selectedId)
+  const selectedEvidence = evidence?.find((entry) => entry.id === selected?.evidenceIds[0])
+  const latest = session?.events.at(-1)
 
   useEffect(() => {
-    if (played) resultHeading.current?.focus()
-  }, [played])
+    if (outcome) resultHeading.current?.focus()
+  }, [outcome])
 
   function remove(id: string) {
     const line = baseline.lines.find((expense) => expense.id === id)
@@ -68,7 +83,8 @@ export function ScenePreview({ baseline, merchant, replay }: {
   }
 
   return (
-    <main className={styles.page}>
+    <main className={`${styles.page} hidn-shell`}>
+      <RibbonGlow variant="comparison" />
       <div className={styles.shell}>
         <header className={styles.header}>
           <p className={styles.wordmark}>hidn<span>.</span></p>
@@ -77,8 +93,8 @@ export function ScenePreview({ baseline, merchant, replay }: {
           </Link>
         </header>
         <div className={styles.intro}>
-          <h1>Sample checkout</h1>
-          <p>Try removing the optional charge.</p>
+          <h1>{source === 'sandbox' ? 'Sandbox checkout' : source === 'live' ? 'Checkout review' : 'Sample checkout'}</h1>
+          <p>{session ? 'Review the charge layers before applying a change.' : 'Try removing the optional charge.'}</p>
         </div>
 
         <div className={styles.workspace}>
@@ -98,7 +114,7 @@ export function ScenePreview({ baseline, merchant, replay }: {
           <section className={styles.receipt} aria-labelledby="preview-receipt">
             <div className={styles.receiptHeader}>
               <h2 id="preview-receipt">{merchant}</h2>
-              <span>Demo replay</span>
+              <span>{source === 'sandbox' ? 'H browser agent' : source === 'live' ? 'Live checkout' : 'Demo replay'}</span>
             </div>
             {outcome ? (
               <>
@@ -107,7 +123,7 @@ export function ScenePreview({ baseline, merchant, replay }: {
                 </h3>
                 <dl className={styles.totals}>
                   <div><dt>Projected total</dt><dd>{projected}</dd></div>
-                  <div className={styles.price}><dt>Observed total</dt><dd>{observed ? money(observed.totalMinor) : 'Unavailable'}</dd></div>
+                  <div className={styles.price}><dt>Observed total</dt><dd>{observed ? money(observed.totalMinor, observed.currency) : 'Unavailable'}</dd></div>
                   {outcome.status === 'verified' && outcome.verifiedSavingsMinor !== null && (
                     <div><dt>Verified savings</dt><dd>{money(outcome.verifiedSavingsMinor)}</dd></div>
                   )}
@@ -117,8 +133,8 @@ export function ScenePreview({ baseline, merchant, replay }: {
                 </dl>
                 {read && (
                   <p className={styles.evidence}>
-                    {changedLine && <strong>{read.excerpt}</strong>}
-                    <span>Sample evidence · <time dateTime={read.capturedAt}>{read.capturedAt.slice(11, 19)} UTC</time></span>
+                    <strong>{read.excerpt}</strong>
+                    <span>{session ? 'Fresh checkout evidence' : 'Sample evidence'} · <time dateTime={read.capturedAt}>{read.capturedAt.slice(11, 19)} UTC</time></span>
                   </p>
                 )}
               </>
@@ -145,6 +161,13 @@ export function ScenePreview({ baseline, merchant, replay }: {
                     )
                   })}
                 </ul>
+                {selected && selectedEvidence && (
+                  <div className={styles.evidence}>
+                    <strong>{selected.removable ? 'Optional' : 'Required'} · {selected.label}</strong>
+                    <span>{selectedEvidence.excerpt}</span>
+                    <time dateTime={selectedEvidence.capturedAt}>{selectedEvidence.capturedAt.slice(11, 19)} UTC</time>
+                  </div>
+                )}
                 <dl className={styles.totals}>
                   {hasChanges && (
                     <>
@@ -156,31 +179,44 @@ export function ScenePreview({ baseline, merchant, replay }: {
                 </dl>
               </>
             )}
-            <p role="status" className={styles.srOnly}>
-              {!played && `${hasChanges ? 'Projected' : 'Current'} checkout total ${projected}`}
+            <p role="status" className={pending ? styles.note : styles.srOnly}>
+              {pending ? latest?.message ?? 'Opening the browser agent…'
+                : !outcome && `${hasChanges ? 'Projected' : 'Current'} checkout total ${projected}`}
             </p>
+            {error && <p role="alert" className={styles.error}>{error}</p>}
+            {outcome?.status === 'unverified' && session?.session.error && (
+              <p className={styles.error}>{session.session.error.message}</p>
+            )}
 
             <div className={styles.actions}>
-              {!outcome && canReplay && (
+              {canApply && onApply && (
+                <button type="button" className={styles.primary} onClick={() => onApply(removeIds)}>
+                  Apply to checkout
+                </button>
+              )}
+              {!outcome && !session && canReplay && (
                 <button type="button" className={styles.primary} onClick={() => setPlayed(true)}>
                   Replay checkout change
                 </button>
               )}
-              <button
+              {(!session || !outcome) && <button
                 type="button"
-                className={!outcome && canReplay ? styles.secondary : styles.primary}
-                aria-disabled={transitioning}
+                className={!outcome && (canReplay || canApply) ? styles.secondary : styles.primary}
+                aria-disabled={transitioning || pending}
+                disabled={pending}
                 onClick={changeView}
               >
                 {outcome ? 'Restart demo' : view === 'stack' ? (hasChanges ? 'Review changes' : 'View price breakdown') : 'Back to layers'}
-              </button>
-              {outcome && (
+              </button>}
+              {outcome && !session && (
                 <Link className={styles.secondary} href={outcome.status === 'verified' ? '/scene-preview?scenario=mismatch' : '/scene-preview'}>
                   {outcome.status === 'verified' ? 'Try a price mismatch' : 'Try a matching price'}
                 </Link>
               )}
+              {outcome && session && <Link className={styles.secondary} href="/studio">Start another checkout</Link>}
             </div>
-            <p className={styles.note}>Changes stay in this demo preview.</p>
+            {!outcome && <p className={styles.note}>{session
+              ? 'Your checkout changes after you apply the plan.' : 'Changes stay in this demo preview.'}</p>}
           </section>
         </div>
       </div>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFlightRequest } from './flight-request.ts'
+import { flightRequestErrors, isGoogleFlightsUrl, publicFlightUrl, readFlightItinerary, readFlightRequest } from './flight-request.ts'
 
 const today = '2026-11-28'
 
@@ -42,4 +42,42 @@ test('keeps missing and invalid dates open for editing', () => {
   const incomplete = readFlightRequest('Find a flight next week', today)
   assert.equal(incomplete.destination, '')
   assert.equal(incomplete.departure, '')
+})
+
+test('reads stopover preferences and lets a pasted result supply its own trip details', () => {
+  const result = readFlightRequest('London to Lisbon, 4–7 December, return with a cabin bag, up to one stop, layovers under 3h, £20/hour', today)
+  assert.equal(result.maxStops, '1')
+  assert.equal(result.maxLayoverHours, 3)
+  assert.equal(result.timeValuePerHour, 20)
+  assert.deepEqual(flightRequestErrors(result, today), {})
+
+  const link = 'https://www.google.com/travel/flights/s/demo'
+  const linkOnly = readFlightRequest(link, today)
+  assert.equal(linkOnly.flightUrl, link)
+  assert.deepEqual(flightRequestErrors(linkOnly, today), {})
+  assert.equal(isGoogleFlightsUrl('https://www.google.com.example.org/travel/flights'), false)
+
+  const short = readFlightRequest('London to Amsterdam nonstop, one-way on 4 December', today)
+  assert.equal(short.destination, 'Amsterdam')
+  assert.equal(short.maxStops, '0')
+  assert.deepEqual(flightRequestErrors(short, today), {})
+})
+
+test('reads a multi-city trip, a week-long stay, and flexibility from the prompt', () => {
+  const legs = readFlightItinerary('London to San Francisco on 8 February 2027 ±2 days, stay there for a week, then to Sydney with a window seat', today)
+  assert.deepEqual(legs.map(({ origin, destination, departure, trip, flexDays, seat }) => (
+    [origin, destination, departure, trip, flexDays, seat]
+  )), [
+    ['London', 'San Francisco', '2027-02-08', 'one-way', 2, 'Window'],
+    ['San Francisco', 'Sydney', '2027-02-15', 'one-way', undefined, 'Window'],
+  ])
+  assert.deepEqual(readFlightItinerary('London → San Francisco → Sydney', today).map((leg) => leg.destination), ['San Francisco', 'Sydney'])
+})
+
+test('uses public non-Google flight links and reads dates embedded in results URLs', () => {
+  const url = 'https://www.kayak.co.uk/flights/LHR-SFO/2027-02-08'
+  const { flightUrl, origin, destination, departure, trip } = readFlightRequest(url, today)
+  assert.deepEqual([flightUrl, origin, destination, departure, trip], [url, 'LHR', 'SFO', '2027-02-08', 'one-way'])
+  assert.equal(publicFlightUrl('https://192.168.1.2/flights'), undefined)
+  assert.equal(publicFlightUrl('https://someone:password@www.kayak.com/flights'), undefined)
 })

@@ -27,9 +27,10 @@
 
 .viewport {
   overflow: hidden;
-  border: 1px solid var(--studio-line);
   border-radius: 14px;
-  background: var(--studio-surface);
+  background: var(--hidn-glass);
+  box-shadow: var(--hidn-glass-shadow);
+  backdrop-filter: blur(18px);
 }
 
 .chrome {
