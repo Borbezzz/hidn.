@@ -1,9 +1,5 @@
 import type { NextConfig } from 'next'
 
-const config: NextConfig = {
-  async rewrites() {
-    return { fallback: [{ source: '/', destination: '/studio' }] }
-  },
-}
+const config: NextConfig = {}
 
 export default config
