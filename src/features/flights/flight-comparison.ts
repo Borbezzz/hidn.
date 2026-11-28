@@ -17,11 +17,22 @@ export function flightTotal(expenses: readonly Expense[], removed: readonly stri
   return expenses.reduce((total, expense) => removed.includes(expense.id) ? total : total + expense.amountMinor, 0)
 }
 
+export function liveFlightPriceLabel(option: FlightOption) {
+  if (option.checkoutPricing?.status === 'verified') return 'Airline-verified total'
+  if (option.checkoutPricing?.status === 'partial') return 'Partial airline total'
+  if (option.checkoutPrepared) return 'Airline checkout'
+  return 'Listed fare'
+}
+
+const checkoutOrder = { verified: 0, partial: 1, unavailable: 2 }
+
 export function rankFlightOptions(options: readonly FlightOption[], drafts: Record<string, readonly string[]> = {}) {
   return options.map((option) => ({ option, total: flightTotal(option.expenses, drafts[option.id]) }))
     .sort((left, right) => {
       const currencyOrder = (left.option.currency ?? 'GBP').localeCompare(right.option.currency ?? 'GBP')
-      return currencyOrder || left.total - right.total
+      const priceOrder = checkoutOrder[left.option.checkoutPricing?.status ?? 'unavailable']
+        - checkoutOrder[right.option.checkoutPricing?.status ?? 'unavailable']
+      return currencyOrder || priceOrder || left.total - right.total
     })
 }
 

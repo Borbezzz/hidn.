@@ -9,7 +9,7 @@ import { FlightEvidence } from './FlightEvidence'
 import { FlightRouteMap } from './FlightRouteMap'
 import { FlightSlab } from './FlightSlab'
 import type { FlightMapLeg } from './flight-route-map'
-import { flightLayerKey, flightTotal, maxFlightComparisonTowers, rankFlightOptions, toggleComparedFare } from './flight-comparison'
+import { flightLayerKey, flightTotal, liveFlightPriceLabel, maxFlightComparisonTowers, rankFlightOptions, toggleComparedFare } from './flight-comparison'
 import { flightChargeTone, formatFlightMoney, type FlightCheckoutUpdate, type FlightOption, type FlightRequest } from './flight-data'
 import type { FlightSearchMode } from './flight-search'
 import { transitionFlight } from './flight-motion'
@@ -186,13 +186,14 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
     if (active) heading.current?.focus({ preventScroll: true })
   }, [active])
 
-  const options = quotes.map((quote) => {
+  const demo = mode === 'demo'
+  const options = quotes.map((quote): FlightOption => {
     const prepared = checkouts[quote.id]
     return prepared ? { ...quote, expenses: prepared.expenses, evidence: prepared.evidence,
       currency: prepared.currency, sourceName: prepared.evidence.fare?.sourceName ?? quote.sourceName,
-      checkoutPrepared: true, capturedFare: false } : quote
+      checkoutPrepared: true, capturedFare: false,
+      checkoutPricing: !demo && prepared.missing?.length ? { status: 'partial', note: prepared.note } : undefined } : quote
   })
-  const demo = mode === 'demo'
   const fare = options.find(({ id }) => id === selected?.optionId)
   const detail = options.find(({ id }) => id === breakdown)
   const activeExpense = fare?.expenses.find(({ id }) => id === selected?.expenseId)
@@ -207,8 +208,10 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
     })
   const frame = flightStackFrame(Math.max(0, ...options.map(({ expenses }) => expenses.length)))
   const canCompare = prices.length > 1 && new Set(prices.map(({ option }) => option.currency ?? 'GBP')).size === 1
-    && prices.every(({ option }) => Boolean(option.capturedFare) === Boolean(prices[0].option.capturedFare)
-      && Boolean(option.checkoutPrepared) === Boolean(prices[0].option.checkoutPrepared))
+    && prices.every(({ option }) => demo
+      ? Boolean(option.capturedFare) === Boolean(prices[0].option.capturedFare)
+        && Boolean(option.checkoutPrepared) === Boolean(prices[0].option.checkoutPrepared)
+      : option.checkoutPricing?.status !== 'partial' && liveFlightPriceLabel(option) === liveFlightPriceLabel(prices[0].option))
   const lowestTotal = Math.min(...prices.map(({ total }) => total))
   const currencies = new Set(ranked.map(({ option }) => option.currency ?? 'GBP'))
   const origin = request.origin || options[0]?.origin
@@ -405,9 +408,8 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
                             aria-describedby={`${headingId}-choices`} />
                           <strong>{option.airline}</strong>
                           <span className={styles.listPrice}>{hasEstimates && '≈'}{formatFlightMoney(total, option.currency)}</span>
-                          <small>{option.checkoutPrepared ? 'Airline checkout · '
-                            : option.capturedFare && option.sourceName ? `${option.sourceName} ${option.evidence?.fare?.imageUrl ? 'capture' : 'quote'} · `
-                              : !demo && option.sourceName && option.sourceName !== option.airline ? `${option.sourceName} · ` : ''}
+                          <small>{!demo ? `${liveFlightPriceLabel(option)} · ` : option.checkoutPrepared ? 'Airline checkout · '
+                            : option.capturedFare && option.sourceName ? `${option.sourceName} ${option.evidence?.fare?.imageUrl ? 'capture' : 'quote'} · ` : ''}
                             {option.departureTime} – {option.arrivalTime}</small>
                         </label>
                       </li>
@@ -445,9 +447,8 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
                     const expanded = expandedId === option.id
                     const detailsId = `${headingId}-${option.id}-details`
                     const hasEstimates = layers.some(({ id }) => option.evidence?.[id]?.estimated)
-                    const totalLabel = option.checkoutPrepared ? 'Airline checkout' : hasEstimates ? 'Est. with add-ons'
-                      : option.capturedFare ? 'Recorded fare' : savings ? 'Projected' : !demo && layers.some((expense) => expense.removable)
-                        ? 'Fare + observed add-ons' : null
+                    const totalLabel = !demo ? liveFlightPriceLabel(option) : option.checkoutPrepared ? 'Airline checkout'
+                      : hasEstimates ? 'Est. with add-ons' : option.capturedFare ? 'Recorded fare' : savings ? 'Projected' : null
                     const layoverPrice = request.timeValuePerHour && option.layoverMinutes
                       ? formatFlightMoney(Math.round(request.timeValuePerHour * 100 * option.layoverMinutes / 60))
                       : null
@@ -492,6 +493,8 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
                         <div className={styles.fareFoot} id={detailsId}>
                           {expanded && <div className={styles.stackDetails}>
                             {(!demo || option.capturedFare) && option.sourceName && <p>{option.sourceName}</p>}
+                            {option.checkoutPricing && option.checkoutPricing.status !== 'verified' && !checkoutStatus[option.id]
+                              && <p>{option.checkoutPricing.note}</p>}
                             {option.stops !== undefined && <p>{option.stops === 0 ? 'Direct' : `Up to ${option.stops} ${option.stops === 1 ? 'stop' : 'stops'} each way`}</p>}
                             <button type="button" className={styles.back} data-breakdown-action={option.id}
                               onClick={() => transitionFlight(() => setBreakdown(option.id))}

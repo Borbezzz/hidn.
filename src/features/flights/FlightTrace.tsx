@@ -3,7 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { DepartureBoard, departureBoardDuration } from './DepartureBoard'
 import { FlightSlab } from './FlightSlab'
-import { maxFlightComparisonTowers } from './flight-comparison'
+import { liveFlightPriceLabel, maxFlightComparisonTowers } from './flight-comparison'
 import { flightChargeTone, formatFlightMoney, sampleFlightItinerary, sampleFlightOptions } from './flight-data'
 import type { FlightOption, FlightRequest } from './flight-data'
 import { flightMotionEnabled, transitionFlight } from './flight-motion'
@@ -239,7 +239,8 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
               </ol>
               {option && <div className={styles.towerName}>
                 <strong>{option.airline}</strong>
-                <span>{mode === 'demo' && !option.capturedFare ? 'Sample checkout' : option.sourceName ?? 'Fare source'}</span>
+                <span>{mode === 'live' ? liveFlightPriceLabel(option)
+                  : !option.capturedFare ? 'Sample checkout' : option.sourceName ?? 'Fare source'}</span>
               </div>}
             </div>
           ))}
@@ -248,7 +249,7 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
           {pricedOptions.map((option) => (
             <li key={option.id}>
               <span>{option.airline}<small>{option.sourceName && option.sourceName !== option.airline && `${option.sourceName} · `}
-                {option.departureTime}</small></span>
+                {option.departureTime}{mode === 'live' && ` · ${liveFlightPriceLabel(option)}`}</small></span>
               <strong>{formatFlightMoney(flightStackTotal(option.expenses), option.currency)}</strong>
             </li>
           ))}

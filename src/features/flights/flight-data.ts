@@ -41,6 +41,7 @@ export type FlightCheckoutUpdate = {
   currency: string
   link?: string
   note: string
+  missing: string[]
 }
 
 export type FlightOption = {
@@ -62,6 +63,7 @@ export type FlightOption = {
   capturedFare?: boolean
   checkoutOffer?: string
   checkoutPrepared?: boolean
+  checkoutPricing?: { status: 'verified' | 'partial' | 'unavailable'; note: string }
   stops?: number
   routeLegs?: readonly { origin: string; destination: string; stops?: number }[]
   layoverMinutes?: number

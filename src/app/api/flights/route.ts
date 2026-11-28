@@ -4,11 +4,11 @@ import { flightDeparturePeriods, flightOptions, formatFlightMoney, maxFlightFlex
 import { flightRequestErrors } from '../../../features/flights/flight-request'
 import type { FlightSearchEvent } from '../../../features/flights/flight-search'
 import { addDemoLayers, capturedDemoFares, recordedProviderFares } from '../../../lib/server/flight-captures'
-import { checkoutOffer } from '../../../lib/server/flight-checkout'
+import { checkoutOffer, scanFlightCheckouts } from '../../../lib/server/flight-checkout'
 import { searchLiveFlights } from '../../../lib/server/flight-search'
 
 export const runtime = 'nodejs'
-export const maxDuration = 180
+export const maxDuration = 240
 
 const place = z.string().trim().min(1).max(80).regex(/^[\p{L}\p{M}\p{N} .,()'’/&-]+$/u)
 const requestSchema = z.strictObject({
@@ -175,7 +175,7 @@ export async function POST(incoming: Request) {
         }
         controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`))
       }
-      const work = mode === 'live' ? searchLiveFlights(request, key, emit, signal) : replay(request, emit, signal)
+      const work = mode === 'live' ? searchLiveFlights(request, key, emit, signal, scanFlightCheckouts) : replay(request, emit, signal)
       void work.catch(() => emit({ type: 'error', message: 'Flight search was interrupted. Please try again.' }))
         .finally(() => {
           if (mode === 'live') activeLiveSearches--

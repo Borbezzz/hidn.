@@ -25,6 +25,7 @@ The London to San Francisco sample uses six recorded Google Flights fares in eur
 
 - **Enter a trip.** Describe it in the input or fill out the review form. The form supports one-way and return trips, and multi-city trips made up of one-way legs. Set cabin, traveller count, and preferences per leg. Flexible-date searches sample up to five departure dates per leg. For returns, the outbound and return dates shift together.
 - **Find live fares.** Typed searches query Skiplagged's public flight search. With an H API key, hidn. also checks sources such as Google Flights, Skyscanner, KAYAK and selected airline sites. You can also paste a public HTTPS flight results link for the browser agent to read.
+- **Check airline prices.** With an H API key, live searches open guest checkout for up to four shortlisted itineraries on supported airlines. Results show a verified total when the airline confirms the requested options, a partial total when some options are missing, or the listed fare when checkout pricing is unavailable.
 - **Inspect the price.** Compare totals within each currency and open individual layers for a source quote or screenshot when available. When a source supplies only a headline fare, the UI shows it as a single charge. Removing an optional layer from an unprepared fare changes the local plan.
 - **Prepare a checkout.** Choose **Prepare live checkout** when it appears on an eligible fare. The agent looks for the same flight on the airline's site and selects the requested extras it can reach in a guest checkout.
 
@@ -41,8 +42,8 @@ For optional integrations, copy [.env.example](.env.example) to `.env.local` in 
 | Feature | Configuration |
 | --- | --- |
 | Sample itinerary and typed Skiplagged searches | No credentials required. |
-| H browser searches and pasted results links | Set `HAI_API_KEY`. |
-| Guest airline checkout | Set `HAI_API_KEY` and `SESSION_SIGNING_SECRET` with at least 32 characters. |
+| H browser searches, pasted results links and automatic airline price checks | Set `HAI_API_KEY`. |
+| Editable guest airline checkout | Set `HAI_API_KEY` and `SESSION_SIGNING_SECRET` with at least 32 characters. |
 | Checkout session API | Development generates a signing secret if one is absent. Set `SESSION_SIGNING_SECRET` for production. To use the external sandbox adapter, also set `SANDBOX_URL` and `HAI_API_KEY`. |
 | Persistent checkout sessions | Set `DATABASE_URL` and apply [schema.sql](src/lib/server/schema.sql) before starting the server. The default session store is in memory. |
 | Cognee merchant hints | Set `COGNEE_BASE_URL`, `COGNEE_API_KEY`, and `COGNEE_DATASET`. Set `COGNEE_TENANT_ID` if your deployment requires it. |

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { setTimeout as delay } from 'node:timers/promises'
 import { formatFlightMoney, type FlightOption, type FlightRequest } from '../../features/flights/flight-data.ts'
+import { rankFlightOptions } from '../../features/flights/flight-comparison.ts'
 import { matchesFlightDeparture } from '../../features/flights/flight-request.ts'
 import type { FlightAgentStatus, FlightSearchEvent } from '../../features/flights/flight-search.ts'
 import { DEFAULT_H_BASE_URL } from '../agent/h-client.ts'
@@ -44,9 +45,6 @@ const fareSchema = z.object({
 const outcome = z.enum(['fares_found', 'no_results', 'blocked']).optional()
 const faresSchema = z.object({ outcome, fares: z.array(fareSchema).max(maxSourceFares) })
 const linkedFaresSchema = z.object({ outcome, fares: z.array(fareSchema).max(maxLinkedFares) })
-const extrasSchema = z.object({
-  charges: z.array(z.object({ ...priceFields, optionId: textField })).max(maxLinkedFares),
-})
 const imageSchema = z.object({ type: z.enum(['url', 'base64']), source: z.string(), media_type: z.enum(['image/png', 'image/jpeg', 'image/webp']) })
 const observationSchema = z.object({
   kind: z.literal('observation_event'),
@@ -59,7 +57,7 @@ const changesSchema = z.object({
   first_index: z.int().nonnegative().nullish(),
   new_events: z.array(z.object({ type: z.string(), timestamp: z.iso.datetime({ offset: true }), data: z.unknown() })).default([]),
 })
-const observedPrice = /£\s*(?:\d{1,3}(?:[,\u00a0\u202f]\d{3})+|\d+)(?:\.\d{1,2})?(?!\d|[.,]\d)/g
+const observedAmount = /(?:\d{1,3}(?:[,\u00a0\u202f]\d{3})+|\d+)(?:[ \u00a0\u202f]*[.,][ \u00a0\u202f]*\d{1,2})?(?!\d|[ \u00a0\u202f]*[.,][ \u00a0\u202f]*\d)/.source
 
 type Emit = (event: FlightSearchEvent) => void
 type Observation = {
@@ -82,16 +80,23 @@ const currencyMarkers = {
   CAD: 'CA?\\$|CAD', NZD: 'NZ\\$|NZD', SGD: 'S\\$|SGD', JPY: 'JP?¥|¥|JPY', INR: '₹|INR',
 }
 
+function displayedPrice(currency: keyof typeof currencyMarkers) {
+  const marker = `(?:${currencyMarkers[currency]})`
+  return [`${marker}\\s*${observedAmount}`, `(?<![\\d.,:])${observedAmount}\\s*${marker}(?![ \\u00a0\\u202f]*\\d)`]
+}
+
 export function hasObservedPrice(text: string, quote: string, amountMinor: number, currency: keyof typeof currencyMarkers = 'GBP') {
-  const amountPattern = observedPrice.source.slice(1)
-  const amounts = new RegExp(`(?:${currencyMarkers[currency]})${amountPattern}`, 'g')
-  if (!quote.match(amounts)?.some((amount) => parseMoneyToMinor(amount, currency) === amountMinor)) return false
+  if (!displayedPrice(currency).some((pattern) => quote.match(new RegExp(pattern, 'g'))
+    ?.some((amount) => parseMoneyToMinor(amount, currency) === amountMinor))) return false
   const page = normalise(text)
   const excerpt = normalise(quote)
   let index = page.indexOf(excerpt)
   while (index !== -1) {
+    const prefix = page.slice(0, index)
     const remainder = page.slice(index + excerpt.length)
-    if (!/\d$/.test(excerpt) || !/^(?:\d|[.,]\d| \d{3}\b)/.test(remainder)) return true
+    const splitStart = /^\d/.test(excerpt) && /\d[.,]?$/.test(prefix)
+    const splitEnd = /\d$/.test(excerpt) && /^(?:\d|\s*[.,]\s*\d| \d{3}\b)/.test(remainder)
+    if (!splitStart && !splitEnd) return true
     index = page.indexOf(excerpt, index + excerpt.length)
   }
   return false
@@ -121,7 +126,7 @@ const googleTimeLine = /^(?:[01]?\d|2[0-3]):[0-5]\d(?:\s*[ap]m)?(?:\s*\+\d+)?$/i
 function googleFareRow(text: string, fare: Fare) {
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
   const startsAt = (index: number) => googleTimeLine.test(lines[index] ?? '') && googleTimeLine.test(lines[index + 1] ?? '')
-  const moneyLine = new RegExp(`^(?:${currencyMarkers[fare.currency ?? 'GBP']})${observedPrice.source.slice(1)}$`)
+  const moneyLine = new RegExp(`^(?:${displayedPrice(fare.currency ?? 'GBP').join('|')})$`)
   const airlines = fare.airline.split(/[·,]/).map(normalise).filter(Boolean)
   for (let index = 0; index < lines.length - 3; index++) {
     if (!startsAt(index) || !hasOfferTimes(lines[index], fare.departureTime, fare.departureTime)
@@ -214,6 +219,7 @@ export async function runAgent<T>({
     instructions: string
     accepts: (url: string) => boolean
     interactive?: boolean
+    finishBeforeTimeout?: boolean
     resume?: { id: string; cursor: number; turn: string }
   }
 }): Promise<{ answer?: T; observations: Observation[]; issue?: string; session?: { id: string; cursor: number } }> {
@@ -225,6 +231,7 @@ export async function runAgent<T>({
   let cursor = checkout?.resume?.cursor ?? 0
   let pageCount = 0
   let state: string | undefined
+  let finishAt = checkout?.finishBeforeTimeout ? Date.now() + (maxSeconds - 25) * 1000 : Infinity
 
   try {
     let id: string
@@ -250,7 +257,7 @@ export async function runAgent<T>({
           agent: 'h/web-surfer-flash',
           messages: task,
           timezone: 'Europe/London',
-          max_steps: checkout?.interactive ? 70 : 32,
+          max_steps: checkout ? 70 : 32,
           max_time_s: checkout?.interactive ? 450 : maxSeconds,
           ...(checkout?.interactive && { idle_timeout_s: 360 }),
           delete_after_min: 30,
@@ -271,6 +278,11 @@ export async function runAgent<T>({
     }
 
     while (!budget.aborted) {
+      if (state === 'running' && observations.length && Date.now() >= finishAt) {
+        finishAt = Infinity
+        const submitted = await providerFetch(key, `${path}/force_answer`, requestSignal(), { method: 'POST' }).catch(() => null)
+        if (submitted?.ok) activity(emit, agent, 'Checking the charges observed at the airline.')
+      }
       const response = await providerFetch(key, `${path}/changes?from_index=${cursor}&wait_for_seconds=6`, requestSignal())
         .catch(() => null)
       if (!response || response.status >= 500) {
@@ -292,7 +304,7 @@ export async function runAgent<T>({
         if (!checked.success || !(checkout ? checkout.accepts(checked.data.metadata.url) : isFlightSourcePage(source, checked.data.metadata.url))) continue
         const { metadata, image } = checked.data
         const text = metadata.text ?? ''
-        if (text && observations.at(-1)?.text !== text) {
+        if (text && (observations.at(-1)?.text !== text || observations.at(-1)?.sourceUrl !== metadata.url)) {
           observations.push({ sessionId: id, sourceUrl: metadata.url, text, at: event.timestamp, image })
           const message = pageCount++ === 0 ? `Reading ${source.label}.` : `Reading updated results on ${source.label}.`
           activity(emit, agent, message)
@@ -319,7 +331,7 @@ export async function runAgent<T>({
         settled = true
         const parsed = schema.safeParse(payload)
         return { answer: parsed.success ? parsed.data : undefined, observations,
-          ...(update.status === 'idle' && checkout?.interactive && { session: { id, cursor } }) }
+          ...(update.status === 'idle' && (checkout?.interactive || checkout?.finishBeforeTimeout) && { session: { id, cursor } }) }
       }
     }
   } catch (error) {
@@ -444,53 +456,10 @@ async function searchWebsite(request: FlightRequest, source: FlightSource, dates
   }
 
   activity(emit, scout, `Read ${found.length} ${found.length === 1 ? 'fare' : 'fares'} on ${source.label}.`, 'complete')
-  const extras = !linked || source.id !== 'google' || found.some(({ fare }) => fare.currency && fare.currency !== 'GBP') ? [] : [
-    ...(request.baggage === 'Personal item' ? [] : [{ id: 'bag', label: request.baggage }]),
-    ...(request.seat === 'Any seat' ? [] : [{ id: 'seat', label: `${request.seat} seat` }]),
-  ]
-  const options = found.map(({ option }) => option)
-  await Promise.all([
-    ...found.map(async ({ option, fare, evidence }) => {
-      const capture = await readEvidence(fare, evidence, 'Displayed fare for the selected trip.')
-      option.evidence = { ...option.evidence, fare: capture }
-      emit({ type: 'option', option })
-    }),
-    ...extras.map(async (agent) => {
-      activity(emit, agent, `Checking Google Flights for ${agent.label.toLowerCase()} prices.`)
-      const knownFares = found.map(({ option, fare }) => ({
-        optionId: option.id, airline: fare.airline, departureTime: fare.departureTime, arrivalTime: fare.arrivalTime,
-        fareMinor: fare.amountMinor,
-      }))
-      const { answer, observations } = await runAgent({
-        key, agent, source, start: found[0].evidence.sourceUrl, schema: extrasSchema, maxSeconds: 48, signal, emit,
-        task: `Read only Google Flights' public details for the exact trip ${trip} and previously observed offers ${JSON.stringify(knownFares)}. Look for ${agent.label} on those exact offers. Report separately charged optional add-ons only with a visible explicit incremental GBP price for the whole trip and all requested travellers. Never subtract two different fare products or treat taxes as add-ons. Never calculate from per-leg fees. Copy a continuous exact quote from the same offer showing its airline, outbound departure and arrival times, charge label and incremental GBP amount. Omit a charge if the quote cannot establish which offer it belongs to. If charges are unavailable, included, only listed per leg, or on a third-party page, omit them. Return quickly with the prices visibly shown on Google Flights or an empty charge list.`,
-      })
-      const recorded = new Set<string>()
-      for (const charge of answer?.charges ?? []) {
-        if (recorded.has(charge.optionId)) continue
-        const option = options.find(({ id }) => id === charge.optionId)
-        if (!option) continue
-        if (!normalise(charge.quote).includes(normalise(option.airline))
-          || !hasOfferTimes(charge.quote, option.departureTime, option.arrivalTime)) continue
-        const observation = matchPrice(observations, charge, option)
-        if (!observation) continue
-        const label = agent.id === 'seat' ? 'Seat selection' : agent.label
-        if (!normalise(charge.quote).includes(agent.id === 'seat' ? 'seat' : 'bag')
-          || charge.quote.match(observedPrice)?.length !== 1) continue
-        const expense: Expense = { id: agent.id, label, kind: 'add_on', amountMinor: charge.amountMinor, removable: true, evidenceIds: [agent.id] }
-        const capture = await readEvidence(charge, observation, `Optional ${label.toLowerCase()} price shown on Google Flights.`)
-        option.evidence = { ...option.evidence, [agent.id]: capture }
-        emit({ type: 'option', option })
-        emit({ type: 'expense', optionId: option.id, expense, agentId: agent.id })
-        activity(emit, agent, `${option.airline} · ${label} ${formatFlightMoney(charge.amountMinor)}`)
-        recorded.add(charge.optionId)
-      }
-      const message = recorded.size ? `Read separate ${agent.label.toLowerCase()} prices.`
-        : `Separate ${agent.label.toLowerCase()} prices could not be verified.`
-      activity(emit, agent, message, 'complete')
-    }),
-  ])
-  return true
+  await Promise.all(found.map(async ({ option, fare, evidence }) => {
+    const capture = await readEvidence(fare, evidence, 'Displayed fare for the selected trip.')
+    emit({ type: 'option', option: { ...option, evidence: { fare: capture } } })
+  }))
 }
 
 async function searchProvider(request: FlightRequest, dates: ReturnType<typeof flightDateSamples>, emit: Emit, signal: AbortSignal) {
@@ -511,19 +480,50 @@ function lowestFares(options: readonly FlightOption[]) {
   const sorted = options.filter(({ expenses }) => expenses.length > 0)
     .sort((left, right) => left.expenses[0].amountMinor - right.expenses[0].amountMinor)
   const seen = new Set<string>()
-  return sorted.filter(({ airline, departureDate, departureTime, arrivalTime, expenses }) => {
-    const identity = `${normalise(airline)}:${departureDate}:${departureTime}:${arrivalTime}:${expenses[0].amountMinor}`
+  return sorted.filter(({ airline, departureDate, returnDate, departureTime, arrivalTime, expenses, origin, destination, routeLegs }) => {
+    const identity = JSON.stringify([normalise(airline), departureDate, returnDate, departureTime, arrivalTime,
+      routeLegs?.[0]?.origin ?? origin, routeLegs?.[0]?.destination ?? destination, expenses[0].amountMinor])
     if (seen.has(identity)) return false
     seen.add(identity)
     return true
   }).slice(0, maxComparedFares)
 }
 
-export async function searchLiveFlights(request: FlightRequest, key: string | undefined, emit: Emit, signal: AbortSignal) {
-  let found = false
+export async function searchLiveFlights(request: FlightRequest, key: string | undefined, emit: Emit, signal: AbortSignal,
+  verifyCheckouts?: (options: readonly FlightOption[], request: FlightRequest, key: string, emit: Emit, signal: AbortSignal,
+    publish: (option: FlightOption) => void) => Promise<void>) {
+  const options = new Map<string, FlightOption>()
+  let shortlist: FlightOption[] = []
+  const publish = () => {
+    if (signal.aborted) return
+    const next = lowestFares([...options.values()])
+    if (!next.length || (next.length === shortlist.length && next.every((option, index) => option === shortlist[index]))) return
+    shortlist = next
+    emit({ type: 'shortlist', options: shortlist })
+  }
+  const settledSources = new Set<string>()
+  const collect: Emit = (event) => {
+    if (event.type === 'agent') {
+      if (event.status === 'complete' || event.status === 'error') settledSources.add(event.id)
+      emit(event)
+    }
+    if (event.type === 'option') {
+      const incoming = event.option
+      options.set(incoming.id, { ...incoming, expenses: options.get(incoming.id)?.expenses ?? incoming.expenses })
+      if (request.flightUrl) emit(event)
+    }
+    if (event.type === 'expense') {
+      const option = options.get(event.optionId)
+      if (option) {
+        options.set(option.id, { ...option, expenses: [...option.expenses, event.expense] })
+        if (request.flightUrl) emit(event)
+        else publish()
+      }
+    }
+  }
   if (request.flightUrl) {
     const source = key && await linkedFlightSource(request.flightUrl)
-    if (source) found = await searchWebsite(request, source, [], key, emit, signal) ?? false
+    if (source) await searchWebsite(request, source, [], key, collect, signal)
     else if (!signal.aborted) {
       emit({ type: 'error', message: key ? 'This flight link could not be opened. Use a public HTTPS results link.'
         : 'Linked flight search is unavailable. The browser connection needs to be configured.' })
@@ -531,37 +531,10 @@ export async function searchLiveFlights(request: FlightRequest, key: string | un
     }
   } else {
     const dates = flightDateSamples(request)
-    const options = new Map<string, FlightOption>()
-    let shortlist: FlightOption[] = []
-    const publish = () => {
-      if (signal.aborted) return
-      const next = lowestFares([...options.values()])
-      if (!next.length || (next.length === shortlist.length && next.every((option, index) => option === shortlist[index]))) return
-      shortlist = next
-      emit({ type: 'shortlist', options: shortlist })
-    }
     const provider = searchProvider(request, dates, emit, signal).then((fares) => {
       for (const option of fares) options.set(option.id, option)
       publish()
     })
-    const settledSources = new Set<string>()
-    const collect: Emit = (event) => {
-      if (event.type === 'agent') {
-        if (event.status === 'complete' || event.status === 'error') settledSources.add(event.id)
-        emit(event)
-      }
-      if (event.type === 'option') {
-        const incoming = event.option
-        options.set(incoming.id, { ...incoming, expenses: options.get(incoming.id)?.expenses ?? incoming.expenses })
-      }
-      if (event.type === 'expense') {
-        const option = options.get(event.optionId)
-        if (option) {
-          options.set(option.id, { ...option, expenses: [...option.expenses, event.expense] })
-          publish()
-        }
-      }
-    }
     if (key) {
       const browsing = AbortSignal.any([signal, AbortSignal.timeout(100000)])
       const sources = flightSources(request.origin, request.destination)
@@ -580,10 +553,19 @@ export async function searchLiveFlights(request: FlightRequest, key: string | un
       }
     }
     await provider
-    found = shortlist.length > 0
+  }
+  publish()
+  if (shortlist.length && key && verifyCheckouts && !signal.aborted) {
+    await verifyCheckouts(shortlist, request, key, emit, signal, (updated) => {
+      if (signal.aborted) return
+      shortlist = rankFlightOptions(shortlist.map((option) => option.id === updated.id ? updated : option)).map(({ option }) => option)
+      emit({ type: 'shortlist', options: shortlist })
+    })
+  } else if (shortlist.length && !key && !signal.aborted) {
+    activity(emit, { id: 'checkout', label: 'Airline checkout' }, 'Connect the browser provider to check the airline total.', 'error')
   }
   if (!signal.aborted) {
-    emit(found ? { type: 'complete' } : { type: 'error', message: request.flightUrl
+    emit(shortlist.length ? { type: 'complete' } : { type: 'error', message: request.flightUrl
       ? 'No fares could be verified on this link. Check that another visitor can open the results.'
       : 'No live fares could be verified for this trip. Try again or change your route and dates.' })
   }
