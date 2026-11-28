@@ -19,7 +19,7 @@ Open [localhost:3000](http://localhost:3000). The sample itinerary runs without 
 2. Follow the search activity, select **Next leg**, then select **Compare fares** when the second search finishes.
 3. Open a fare's **Price breakdown** to inspect the layers and evidence. Remove an optional charge from the plan and use **Undo** to restore it.
 
-The sample combines illustrated checkouts with recorded Google Flights and Skiplagged quotes. Recorded quotes retain their original fare amount. The removable add-on prices layered onto them are labelled as demo estimates.
+The London to San Francisco sample uses six recorded Google Flights fares in euros and three listed TAP add-on prices. The San Francisco to Sydney sample combines illustrated checkouts with recorded Google Flights and Skiplagged quotes. Open a price layer to see its capture, quote, or demo estimate.
 
 ## Search and compare flights
 

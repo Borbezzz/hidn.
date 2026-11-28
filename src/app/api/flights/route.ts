@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
-import { flightDeparturePeriods, flightOptions, formatFlightMoney, maxFlightFlexDays, sampleFlightItinerary, sampleFlightOptions, type FlightRequest } from '../../../features/flights/flight-data'
+import { flightDeparturePeriods, flightOptions, formatFlightMoney, maxFlightFlexDays, sampleFlightItinerary, sampleFlightOptions, type FlightOption, type FlightRequest } from '../../../features/flights/flight-data'
 import { flightRequestErrors } from '../../../features/flights/flight-request'
 import type { FlightSearchEvent } from '../../../features/flights/flight-search'
 import { addDemoLayers, capturedDemoFares, recordedProviderFares } from '../../../lib/server/flight-captures'
@@ -47,9 +47,7 @@ const replayChecks = [
   { id: 'insurance', start: 2010, quotes: [4850, 5120, 4540], message: 'Reading each checkout’s insurance offer.' },
 ]
 
-async function replay(request: FlightRequest, emit: Emit, signal: AbortSignal) {
-  const leg = sampleFlightItinerary.requests.findIndex(({ origin, destination }) => request.origin === origin && request.destination === destination)
-  const options = sampleFlightOptions[leg] ?? flightOptions
+async function replayIllustrations(request: FlightRequest, options: readonly FlightOption[], leg: number, emit: Emit, signal: AbortSignal) {
   const checks = replayChecks.flatMap((check) => {
     const label = options[0].expenses.find(({ id }) => id === check.id)?.label
     return label ? [{ ...check, label }] : []
@@ -81,10 +79,19 @@ async function replay(request: FlightRequest, emit: Emit, signal: AbortSignal) {
     }))
     emit({ type: 'agent', id, label, status: 'complete', message: latestQuote })
   }))
+}
+
+async function replay(request: FlightRequest, emit: Emit, signal: AbortSignal) {
+  const leg = sampleFlightItinerary.requests.findIndex(({ origin, destination }) => request.origin === origin && request.destination === destination)
+  const options = sampleFlightOptions[leg] ?? flightOptions
   const sampleRequest = sampleFlightItinerary.requests[leg]
-  const captures = sampleRequest?.departure === request.departure ? capturedDemoFares(leg) : []
+  const matchesCapture = sampleRequest?.departure === request.departure && sampleRequest.trip === request.trip
+    && sampleRequest.fareClass === request.fareClass && sampleRequest.travellers === request.travellers
+  const captures = matchesCapture ? capturedDemoFares(leg) : []
+  const capturedLondon = leg === 0 && captures.length > 0
+  if (!capturedLondon) await replayIllustrations(request, options, leg, emit, signal)
   if (captures.length) {
-    const provider = recordedProviderFares(leg, request.departure)
+    const provider = capturedLondon ? [] : recordedProviderFares(leg, request.departure)
     const recorded = [...captures, ...provider]
     const offers = recorded.toSorted((a, b) => a.expenses[0].amountMinor - b.expenses[0].amountMinor)
     let target: { id: string; token: string } | undefined
@@ -98,24 +105,24 @@ async function replay(request: FlightRequest, emit: Emit, signal: AbortSignal) {
         break
       }
     }
-    const estimates = { id: 'demo-estimates', label: 'Demo add-ons' }
-    emit({ type: 'agent', ...estimates, status: 'working', message: 'Building the illustrative add-on layers.' })
+    const estimates = capturedLondon ? undefined : { id: 'demo-estimates', label: 'Demo add-ons' }
+    if (estimates) emit({ type: 'agent', ...estimates, status: 'working', message: 'Building the illustrative add-on layers.' })
     let sampleIndex = 0
-    for (const { group, id, label } of [{ group: captures, id: 'google', label: 'Google Flights' },
+    for (const { group, id, label } of [{ group: captures, id: 'google', label: capturedLondon ? 'Google Flights and TAP' : 'Google Flights' },
       { group: provider, id: 'skiplagged', label: 'Skiplagged' }]) {
       if (!group.length) continue
       emit({ type: 'agent', id, label, status: 'working', message: 'Reading recorded fares for this date.' })
       for (const option of group) {
         await delay(145, undefined, { signal })
-        const layered = addDemoLayers(option, options[sampleIndex++ % options.length])
+        const layered = estimates ? addDemoLayers(option, options[sampleIndex++ % options.length]) : option
         emit({ type: 'option', option: { ...layered, expenses: [], checkoutOffer: option.id === target?.id ? target.token : undefined } })
         for (const expense of layered.expenses) {
-          emit({ type: 'expense', optionId: option.id, expense, agentId: expense.removable ? estimates.id : id })
+          emit({ type: 'expense', optionId: option.id, expense, agentId: expense.removable && estimates ? estimates.id : id })
         }
       }
       emit({ type: 'agent', id, label, status: 'complete', message: `${group.length} recorded fares for this date.` })
     }
-    emit({ type: 'agent', ...estimates, status: 'complete', message: 'Demo add-on layers ready.' })
+    if (estimates) emit({ type: 'agent', ...estimates, status: 'complete', message: 'Demo add-on layers ready.' })
   }
   await delay(420, undefined, { signal })
   emit({ type: 'complete' })

@@ -154,7 +154,7 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
   const visibleOptions = options.slice(0, maxFlightComparisonTowers)
   const sampleLeg = mode === 'demo' ? sampleFlightItinerary.requests.findIndex(({ origin, destination }) =>
     origin === request.origin && destination === request.destination) : -1
-  const scaleOptions = sampleFlightOptions[sampleLeg] ?? visibleOptions
+  const scaleOptions = visibleOptions[0]?.capturedFare ? visibleOptions : sampleFlightOptions[sampleLeg] ?? visibleOptions
   const frame = flightStackFrame(Math.max(0, ...scaleOptions.map(({ expenses }) => expenses.length)))
   const criteria = request.flightUrl ? [legLabel, dates] : [legLabel, request.trip === 'return' ? 'Return' : 'One way', dates,
     request.flexDays ? `±${request.flexDays} days` : null, request.fareClass, request.departurePeriod,
@@ -239,7 +239,7 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
               </ol>
               {option && <div className={styles.towerName}>
                 <strong>{option.airline}</strong>
-                <span>{mode === 'demo' ? 'Sample checkout' : option.sourceName ?? 'Fare source'}</span>
+                <span>{mode === 'demo' && !option.capturedFare ? 'Sample checkout' : option.sourceName ?? 'Fare source'}</span>
               </div>}
             </div>
           ))}

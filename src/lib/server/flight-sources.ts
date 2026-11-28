@@ -44,13 +44,13 @@ const directSources = [
   ] },
 ]
 
-export function datedGoogleFlightsUrl(origin: string, destination: string, day: string) {
+export function datedGoogleFlightsUrl(origin: string, destination: string, day: string, currency = 'GBP') {
   // shortcut: The dated Google Flights link uses an undocumented format; switch to the public form if it changes.
   const airport = (tag: number, code: string) => [tag, 7, 8, 1, 18, 3, ...Buffer.from(code)]
   const leg = [18, 10, ...Buffer.from(day), ...airport(106, origin), ...airport(114, destination)]
   const tfs = Buffer.from([8, 28, 16, 2, 26, leg.length, ...leg, 64, 1, 72, 1, 112, 1,
     130, 1, 11, 8, 255, 255, 255, 255, 255, 255, 255, 255, 255, 1, 152, 1, 2]).toString('base64url')
-  return `https://www.google.com/travel/flights/search?${new URLSearchParams({ tfs, hl: 'en-GB', gl: 'GB', curr: 'GBP' })}`
+  return `https://www.google.com/travel/flights/search?${new URLSearchParams({ tfs, hl: 'en-GB', gl: 'GB', curr: currency })}`
 }
 
 export function googleFlightStartUrl(request: FlightRequest) {

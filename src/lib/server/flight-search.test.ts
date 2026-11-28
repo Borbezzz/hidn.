@@ -43,32 +43,53 @@ test('selects local sites by departure and samples the requested dates together'
   assert.equal(isFlightSourcePage(source, 'https://kayak.com.example.org/flights'), false)
 })
 
-test('captures for both demo dates retain required-only prices and screenshot provenance', () => {
-  for (const [leg, date] of ['2027-02-08', '2027-02-15'].entries()) {
-    const fares = capturedDemoFares(leg)
-    assert.equal(fares.length, 10)
-    for (const fare of fares) {
-      assert.equal(fare.departureDate, date)
-      assert.equal(fare.capturedFare, true)
-      assert.equal(fare.expenses.length, 1)
-      assert.equal(fare.expenses[0].removable, false)
-      assert.equal(fare.evidence?.fare.sourceName, 'Google Flights')
-      assert.match(fare.evidence?.fare.imageUrl ?? '', /^\/flight-evidence\/google\//)
-    }
+test('London demo fares match the supplied one-way capture and TAP add-on amounts', () => {
+  const fares = capturedDemoFares(0)
+  assert.deepEqual(fares.map(({ airline, origin, departureTime, expenses }) => [airline, origin, departureTime, expenses[0].amountMinor]), [
+    ['Tap Air Portugal', 'LHR', '06:00', 37_000], ['United', 'LHR', '10:05', 48_200],
+    ['British Airways', 'LHR', '11:45', 53_600], ['SWISS', 'LGW', '08:35', 43_700],
+    ['SWISS', 'LHR', '09:00', 44_200], ['SWISS', 'LCY', '09:15', 44_900],
+  ])
+  for (const fare of fares) {
+    assert.equal(fare.currency, 'EUR')
+    assert.equal(fare.departureDate, '2027-02-08')
+    assert.equal(fare.destination, 'SFO')
+    assert.equal(fare.capturedFare, true)
+    assert.equal(fare.expenses[0].removable, false)
+    assert.equal(fare.evidence?.fare.imageUrl, '/flight-evidence/google/london-feb-8.png')
+    assert.equal(new URL(fare.sourceUrl!).searchParams.get('curr'), 'EUR')
+  }
+  const [tap, ...otherFares] = fares
+  assert.ok(otherFares.every(({ expenses }) => expenses.length === 1))
+  assert.deepEqual(tap.expenses.slice(1).map(({ id, amountMinor, removable }) => [id, amountMinor, removable]), [
+    ['seat', 1_600, true], ['checked-bags', 5_175, true], ['insurance', 4_757, true],
+  ])
+  assert.equal(tap.evidence?.seat.estimated, true)
+  assert.equal(tap.evidence?.['checked-bags'].estimated, true)
+  assert.equal(tap.evidence?.insurance.imageUrl, '/flight-evidence/tap-insurance.png')
+})
+
+test('Sydney captures retain required-only prices and screenshot provenance', () => {
+  const fares = capturedDemoFares(1)
+  assert.equal(fares.length, 10)
+  for (const fare of fares) {
+    assert.equal(fare.departureDate, '2027-02-15')
+    assert.equal(fare.capturedFare, true)
+    assert.equal(fare.expenses.length, 1)
+    assert.equal(fare.expenses[0].removable, false)
+    assert.equal(fare.evidence?.fare.sourceName, 'Google Flights')
+    assert.match(fare.evidence?.fare.imageUrl ?? '', /^\/flight-evidence\/google\/sydney-/)
   }
 })
 
-test('recorded demo quotes keep their covered fare and get all five illustrated add-ons', () => {
-  for (const [leg, date] of ['2027-02-08', '2027-02-15'].entries()) {
-    const recorded = [...capturedDemoFares(leg), ...recordedProviderFares(leg, date)]
-    for (const quote of recorded) {
-      const fare = addDemoLayers(quote, sampleFlightOptions[leg][0])
-      assert.deepEqual(fare.expenses.filter(({ removable }) => !removable), quote.expenses)
-      assert.deepEqual(fare.evidence?.fare, quote.evidence?.fare)
-      const addOns = fare.expenses.filter(({ removable }) => removable)
-      assert.deepEqual(addOns.map(({ id }) => id), ['bag', 'seat', 'checked-bags', 'bike', 'insurance'])
-      assert.ok(addOns.every(({ id }) => fare.evidence?.[id]?.estimated && !fare.evidence[id].sourceUrl && !fare.evidence[id].imageUrl))
-    }
+test('recorded Sydney quotes keep their covered fare and get all five illustrated add-ons', () => {
+  for (const quote of [...capturedDemoFares(1), ...recordedProviderFares(1, '2027-02-15')]) {
+    const fare = addDemoLayers(quote, sampleFlightOptions[1][0])
+    assert.deepEqual(fare.expenses.filter(({ removable }) => !removable), quote.expenses)
+    assert.deepEqual(fare.evidence?.fare, quote.evidence?.fare)
+    const addOns = fare.expenses.filter(({ removable }) => removable)
+    assert.deepEqual(addOns.map(({ id }) => id), ['bag', 'seat', 'checked-bags', 'bike', 'insurance'])
+    assert.ok(addOns.every(({ id }) => fare.evidence?.[id]?.estimated && !fare.evidence[id].sourceUrl && !fare.evidence[id].imageUrl))
   }
 })
 

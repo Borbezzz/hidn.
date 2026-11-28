@@ -4,20 +4,16 @@ import { datedGoogleFlightsUrl } from './flight-sources.ts'
 
 type Capture = [
   row: number, airline: string, departure: string, arrival: string,
-  duration: string, pounds: number, stops: number, layoverMinutes?: number,
+  duration: string, price: number, stops: number, layoverMinutes?: number, airport?: string,
 ]
 
 const london: Capture[] = [
-  [0, 'Tap Air Portugal', '06:00', '14:25', '16h 25m', 310, 1, 50],
-  [1, 'United', '10:05', '13:20', '11h 15m', 403, 0],
-  [2, 'United', '13:45', '16:55', '11h 10m', 403, 0],
-  [3, 'British Airways', '11:45', '14:55', '11h 10m', 448, 0],
-  [4, 'British Airways', '15:20', '18:45', '11h 25m', 448, 0],
-  [5, 'SWISS', '09:00', '16:30', '15h 30m', 369, 1, 80],
-  [6, 'Lufthansa, United', '09:30', '16:05', '14h 35m', 375, 1, 85],
-  [9, 'Air Canada', '14:30', '23:01', '16h 31m', 403, 1, 255],
-  [11, 'Alaska', '14:45', '21:50', '15h 5m', 416, 1, 169],
-  [12, 'Virgin Atlantic', '11:50', '14:50', '11h', 734, 0],
+  [0, 'Tap Air Portugal', '06:00', '14:25', '16h 25m', 370, 1, 50],
+  [1, 'United', '10:05', '13:20', '11h 15m', 482, 0],
+  [2, 'British Airways', '11:45', '14:55', '11h 10m', 536, 0],
+  [3, 'SWISS', '08:35', '16:30', '15h 55m', 437, 1, 115, 'LGW'],
+  [4, 'SWISS', '09:00', '16:30', '15h 30m', 442, 1, 80],
+  [5, 'SWISS', '09:15', '16:30', '15h 15m', 449, 1, 85, 'LCY'],
 ]
 const sydney: Capture[] = [
   [0, 'United', '23:00', '09:20 +2', '15h 20m', 734, 0],
@@ -32,23 +28,44 @@ const sydney: Capture[] = [
   [10, 'Alaska, American, Qantas', '18:24', '09:00 +2', '19h 36m', 766, 1, 171],
 ]
 
+const tapExtras = [
+  { id: 'seat', label: 'Seat selection (from)', amountMinor: 1_600, image: 'tap-seat.png', estimated: true,
+    annotation: 'Starting price shown in the seat map. This itinerary has two flight segments, with a seat choice on each.' },
+  { id: 'checked-bags', label: 'Checked baggage offer', amountMinor: 5_175, image: 'tap-seat.png', estimated: true,
+    annotation: 'Promotional baggage price shown by TAP. The capture does not show a price for two suitcases.' },
+  { id: 'insurance', label: 'Comprehensive travel insurance', amountMinor: 4_757, image: 'tap-insurance.png', estimated: false,
+    annotation: 'TAP listed this comprehensive policy at €47.57 per passenger.' },
+] as const
+
 export function capturedDemoFares(leg: number): FlightOption[] {
   if (leg !== 0 && leg !== 1) return []
   const first = leg === 0
-  const [origin, destination, departureDate] = first ? ['LHR', 'SFO', '2027-02-08'] : ['SFO', 'SYD', '2027-02-15']
-  const capturedAt = first ? '2026-11-28T13:17:49Z' : '2026-11-28T13:16:52Z'
-  const sourceUrl = datedGoogleFlightsUrl(origin, destination, departureDate)
+  const [defaultOrigin, destination, departureDate] = first ? ['LHR', 'SFO', '2027-02-08'] : ['SFO', 'SYD', '2027-02-15']
+  const currency = first ? 'EUR' : 'GBP'
   const annotation = 'Public one-way economy fare for one adult, including required taxes and fees. Optional charges may apply.'
-  return (first ? london : sydney).map(([row, airline, departureTime, arrivalTime, duration, pounds, stops, layoverMinutes]) => {
-    const amountMinor = pounds * 100
-    return {
-      id: `capture-${row}`, airline, departureTime, arrivalTime, duration, origin, destination, departureDate, stops, layoverMinutes,
+  return (first ? london : sydney).map(([row, airline, departureTime, arrivalTime, duration, price, stops, layoverMinutes, origin = defaultOrigin]) => {
+    const amountMinor = price * 100
+    const sourceUrl = datedGoogleFlightsUrl(origin, destination, departureDate, currency)
+    const fare: FlightOption = {
+      id: `capture-${row}`, airline, departureTime, arrivalTime, duration, origin, destination, departureDate, stops, layoverMinutes, currency,
       sourceName: 'Google Flights', sourceAgentId: 'google', sourceUrl, capturedFare: true, agentNote: annotation,
       expenses: [{ id: 'fare', label: 'Displayed fare', kind: 'item', amountMinor, removable: false, evidenceIds: ['fare'] }],
-      evidence: { fare: { sourceName: 'Google Flights', sourceUrl, capturedAt, annotation,
-        excerpt: `${airline} · ${origin} → ${destination} · ${departureTime} – ${arrivalTime} · ${formatFlightMoney(amountMinor)}`,
-        imageUrl: `/flight-evidence/google/${first ? 'london' : 'sydney'}-${row}.webp`,
+      evidence: { fare: { sourceName: 'Google Flights', sourceUrl, annotation,
+        capturedAt: first ? undefined : '2026-11-28T13:16:52Z',
+        excerpt: `${airline} · ${origin} → ${destination} · ${departureTime} – ${arrivalTime} · ${formatFlightMoney(amountMinor, currency)}`,
+        imageUrl: first ? '/flight-evidence/google/london-feb-8.png' : `/flight-evidence/google/sydney-${row}.webp`,
       } },
+    }
+    if (!first || row !== 0) return fare
+    return {
+      ...fare,
+      expenses: [...fare.expenses, ...tapExtras.map(({ id, label, amountMinor }) => ({
+        id, label, amountMinor, kind: 'add_on' as const, removable: true, evidenceIds: [id],
+      }))],
+      evidence: { ...fare.evidence, ...Object.fromEntries(tapExtras.map(({ id, label, amountMinor, image, annotation, estimated }) => [id, {
+        sourceName: 'TAP Air Portugal', imageUrl: `/flight-evidence/${image}`, estimated, annotation,
+        excerpt: `${label} · ${formatFlightMoney(amountMinor, currency)}`,
+      }])) },
     }
   })
 }
