@@ -39,6 +39,13 @@ export function createApi({ service, secret, secureCookies, createLimitPerMinute
     Response.json(body, { status, headers: { 'cache-control': 'no-store', ...headers } })
 
   async function handle(work: () => Promise<Response>) {
+    if (secret.length < 32) {
+      return json({ error: {
+        code: 'checkout_unavailable',
+        message: 'Checkout sessions are unavailable. Try the sample checkout.',
+        retryable: false,
+      } }, 503)
+    }
     try {
       return await work()
     } catch (error) {

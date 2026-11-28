@@ -5,13 +5,13 @@ import { createReplayAgent } from './replay-agent.ts'
 import { createSessionService } from './service.ts'
 import { createMemoryStore } from './store.ts'
 
-function setup(limit = 10) {
+function setup(limit = 10, secret = 'test-only-secret-long-enough-for-tests') {
   const service = createSessionService({
     store: createMemoryStore(),
     agentFor: () => createReplayAgent({}),
     supportedUrl: () => false,
   })
-  return createApi({ service, secret: 'test-only-secret', secureCookies: true, createLimitPerMinute: limit })
+  return createApi({ service, secret, secureCookies: true, createLimitPerMinute: limit })
 }
 
 const post = (body: string, cookie = '') =>
@@ -24,6 +24,13 @@ test('creating a session returns 202 and a protected cookie', async () => {
   assert.equal(response.status, 202)
   assert.match(response.headers.get('set-cookie')!, /HttpOnly; SameSite=Lax; Max-Age=86400; Secure/)
   assert.equal((await response.json()).session.stage, 'observing')
+})
+
+test('an unconfigured signing secret returns 503 without minting a cookie', async () => {
+  const response = await setup(10, '').create(post('{"demo":"replay"}'))
+  assert.equal(response.status, 503)
+  assert.equal(response.headers.get('set-cookie'), null)
+  assert.equal((await response.json()).error.code, 'checkout_unavailable')
 })
 
 test('the owner can read the session; a forged cookie cannot', async () => {

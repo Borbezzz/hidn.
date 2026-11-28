@@ -80,7 +80,6 @@ async function checkSandboxBaseline(sandbox: URL, cartKey: string, baselineRef: 
 function build() {
   const production = process.env.NODE_ENV === 'production'
   const secret = process.env.SESSION_SIGNING_SECRET || (production ? '' : randomBytes(32).toString('hex'))
-  if (secret.length < 32) throw new Error('SESSION_SIGNING_SECRET must be set to at least 32 characters.')
   const replay = createReplayAgent({
     scenario: process.env.REPLAY_SCENARIO === 'mismatch' ? 'mismatch' : 'match',
     delayMs: positiveNumber(process.env.REPLAY_DELAY_MS, 1500),
