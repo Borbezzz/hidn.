@@ -1,6 +1,7 @@
 // MerchantMemory over Cognee's HTTP API. Server only: it holds the API key.
 //   https://docs.cognee.ai/cognee-cloud/http-api
 //   https://docs.cognee.ai/api-reference/introduction
+import { createHash } from 'node:crypto'
 import type { MerchantMemory, MerchantObservation } from './merchant-memory.ts'
 
 /** Starts the single line of text stored per observation, so recall can parse chunks back exactly. */
@@ -112,7 +113,11 @@ export function createCogneeMemory({ baseUrl, apiKey, dataset, fetch: request = 
 
       const form = new FormData()
       form.set('datasetName', dataset)
-      form.set('raw_data', MARKER + JSON.stringify(o))
+      // Must be a file: Cognee Cloud accepts a plain text field but stores nothing from it.
+      // The name follows the content: reusing a name for different content is refused (409).
+      const line = MARKER + JSON.stringify(o)
+      const name = `observation-${createHash('sha256').update(line).digest('hex').slice(0, 32)}.txt`
+      form.set('data', new Blob([line], { type: 'text/plain' }), name)
       await post('add', form, WRITE_TIMEOUT_MS)
       // Added data is searchable only once processed; don't wait for the graph to build.
       await post('cognify', { datasets: [dataset], runInBackground: true }, WRITE_TIMEOUT_MS)
