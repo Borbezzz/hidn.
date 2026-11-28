@@ -247,7 +247,8 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
         {pricedOptions.length > 0 && <ol className={styles.fares} aria-label="Fares found">
           {pricedOptions.map((option) => (
             <li key={option.id}>
-              <span>{option.airline}{option.sourceName && option.sourceName !== option.airline && <small>{option.sourceName}</small>}</span>
+              <span>{option.airline}<small>{option.sourceName && option.sourceName !== option.airline && `${option.sourceName} · `}
+                {option.departureTime}</small></span>
               <strong>{formatFlightMoney(flightStackTotal(option.expenses), option.currency)}</strong>
             </li>
           ))}
