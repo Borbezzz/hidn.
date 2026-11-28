@@ -7,9 +7,9 @@ export function FlightSlab({ layer, currency }: {
   layer: FlightStackLayer
   currency?: string
 }) {
-  const { expense, bottom, height, anchor, callout } = layer
+  const { expense, bottom, height, callout } = layer
   const amount = formatFlightMoney(expense.amountMinor, currency)
-  const span = callout === null ? 0 : Math.abs(callout - anchor)
+  const span = callout ? Math.abs(callout.position - callout.anchor) + 2 : 0
 
   return (
     <>
@@ -19,14 +19,15 @@ export function FlightSlab({ layer, currency }: {
           {callout === null && <span className={styles.faceText}><span>{expense.label}</span><strong>{amount}</strong></span>}
         </span>
       )}
-      {callout !== null && (
+      {callout && (
         <>
-          <svg className={styles.leader} style={{ bottom: Math.min(anchor, callout) - bottom - 1, height: span + 2 }}
-            viewBox={`0 0 24 ${span + 2}`} preserveAspectRatio="none" aria-hidden="true">
-            <path d={`M 0 ${anchor > callout ? 1 : span + 1} L 24 ${anchor > callout ? span + 1 : 1}`} />
+          <svg className={styles.leader} data-side={callout.side}
+            style={{ bottom: Math.min(callout.anchor, callout.position) - bottom - 1, height: span }}
+            viewBox={`0 0 14 ${span}`} preserveAspectRatio="none" aria-hidden="true">
+            <path d={`M 0 ${callout.anchor > callout.position ? 1 : span - 1} L 14 ${callout.anchor > callout.position ? span - 1 : 1}`} />
           </svg>
-          <span className={styles.callout} style={{ bottom: callout - bottom }}>
-            <span>{expense.label}</span><strong>{amount}</strong>
+          <span className={styles.callout} data-stack-callout={callout.side} style={{ bottom: callout.position - bottom }}>
+            <span data-callout-text="">{expense.label}</span><strong data-callout-text="">{amount}</strong>
           </span>
         </>
       )}

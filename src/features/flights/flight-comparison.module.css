@@ -45,7 +45,7 @@
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(16rem, 19.25rem);
+  grid-template-columns: minmax(0, 1fr) clamp(14rem, 23vw, 19.25rem);
   align-items: start;
   gap: clamp(1rem, 2.5vw, 2.8rem);
 }
@@ -166,7 +166,7 @@
 .stackPoint {
   position: absolute;
   z-index: 10;
-  inset-inline-start: calc(var(--stack-shape) * .26);
+  inset-inline-start: calc(var(--stack-gutter) + var(--stack-shape) * .26);
   width: 5px;
   height: 5px;
   transform: translate(-50%, 50%);
@@ -405,20 +405,19 @@
   .tray { transition: none; }
 }
 
-@media (max-height: 53rem) and (min-width: 58rem) {
+@media (max-height: 53rem) and (min-width: 66rem) {
   .comparison { padding-block-start: 0.45rem; }
   .heading { margin-block-end: 1.05rem; }
   .heading h1 { font-size: clamp(2.4rem, 5.4vw, 4.1rem); }
   .options { row-gap: 0.9rem; }
 }
 
-@media (max-width: 58rem) {
+@media (max-width: 66rem) {
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .routeHero[data-map='true'] { grid-template-columns: minmax(0, 1fr); gap: .85rem; }
   .rail { position: relative; top: auto; }
   .options, .options:has(.tower:only-child) { grid-template-columns: minmax(0, 1fr); width: 100%; gap: 1.3rem; }
   .tower { grid-template-rows: auto; grid-row: auto; }
-  .stack { --stack-shape: min(55%, 15rem); }
   .stackLinks, .stackPoint { display: none; }
   .fareFoot .inspection {
     max-width: 28rem;

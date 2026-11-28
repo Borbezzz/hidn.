@@ -3,7 +3,8 @@ import type { FlightOption } from './flight-data'
 
 const stackPixels = 268
 const labelSpacing = 56
-const faceOffset = 14
+const faceOffset = { left: 7, right: 11 }
+export const flightStackDepth = faceOffset.left + faceOffset.right
 
 export function flightStackTotal(expenses: readonly Expense[]) {
   return expenses.reduce((total, expense) => total + Math.max(0, expense.amountMinor), 0)
@@ -17,26 +18,33 @@ export function flightStackScale(options: readonly FlightOption[], option: Fligh
 }
 
 export function flightStackFrame(layerCount: number) {
-  return Math.max(stackPixels + 34, layerCount * labelSpacing + 12)
+  return Math.max(stackPixels + flightStackDepth + 24, Math.ceil(layerCount / 2) * labelSpacing + 12)
 }
 
-export function layoutFlightStack(expenses: readonly Expense[], scale: number, frame: number) {
+export function layoutFlightStack(expenses: readonly Expense[], scale: number, frame: number, removed: readonly string[] = []) {
   let bottom = 0
-  let nextLabel = labelSpacing / 2
-  const layers = expenses.map((expense) => {
+  let thinCount = 0
+  const nextLabel = { left: labelSpacing / 2, right: labelSpacing / 2 }
+  const layers = expenses.flatMap((expense) => {
     const height = Math.max(0, expense.amountMinor) * stackPixels / scale
-    const anchor = bottom + height / 2 + faceOffset
-    const callout = height < (expense.label.length > 16 ? 62 : 50) ? Math.max(nextLabel, anchor) : null
-    const layer = { expense, bottom, height, anchor, callout }
-    if (callout !== null) nextLabel = callout + labelSpacing
+    const hasCallout = height < (expense.label.length > 16 ? 84 : 56)
+    const side = thinCount % 2 ? 'left' : 'right'
+    if (hasCallout) thinCount++
+    if (removed.includes(expense.id)) return []
+    const anchor = bottom + height / 2 + faceOffset[side]
+    const callout: { side: 'left' | 'right'; anchor: number; position: number } | null = hasCallout
+      ? { side, anchor, position: Math.max(nextLabel[side], anchor) } : null
+    if (callout) nextLabel[side] = callout.position + labelSpacing
+    const layer = { expense, bottom, height, callout }
     bottom += height
-    return layer
+    return [layer]
   })
-  nextLabel = frame - labelSpacing / 2
-  for (const layer of [...layers].reverse()) {
-    if (layer.callout === null) continue
-    layer.callout = Math.min(layer.callout, nextLabel)
-    nextLabel = layer.callout - labelSpacing
+  nextLabel.left = nextLabel.right = frame - labelSpacing / 2
+  for (let index = layers.length - 1; index >= 0; index--) {
+    const { callout } = layers[index]
+    if (!callout) continue
+    callout.position = Math.min(callout.position, nextLabel[callout.side])
+    nextLabel[callout.side] = callout.position - labelSpacing
   }
   return { layers, height: bottom }
 }

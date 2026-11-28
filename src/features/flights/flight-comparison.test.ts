@@ -50,10 +50,15 @@ test('fare stacks share a price scale and reserve separate slots for thin charge
   const first = layoutFlightStack(aster.expenses, scale, frame)
   const second = layoutFlightStack(daylight.expenses, scale, frame)
   assert.ok(Math.abs(first.height / second.height - flightTotal(aster.expenses) / flightTotal(daylight.expenses)) < 1e-9)
-  const removed = layoutFlightStack(aster.expenses.filter(({ id }) => id !== 'seat'), scale, frame)
+  const removed = layoutFlightStack(aster.expenses, scale, frame, ['seat'])
   assert.ok(Math.abs(first.height - removed.height - first.layers.find(({ expense }) => expense.id === 'seat')!.height) < 1e-9)
-  const callouts = first.layers.flatMap(({ callout }) => callout === null ? [] : [callout])
+  const callouts = first.layers.flatMap(({ callout }) => callout ? [callout] : [])
   assert.ok(callouts.length > 1)
-  assert.ok(callouts.every((position, index) => position >= 22 && position <= frame - 22
-    && (index === 0 || position - callouts[index - 1] >= 44)))
+  assert.ok(callouts.every(({ position, side }, index) => position >= 22 && position <= frame - 22
+    && side === (index % 2 ? 'left' : 'right')
+    && (index < 2 || position - callouts[index - 2].position >= 44)))
+  assert.deepEqual(
+    removed.layers.map(({ expense, callout }) => [expense.id, callout?.side]),
+    first.layers.filter(({ expense }) => expense.id !== 'seat').map(({ expense, callout }) => [expense.id, callout?.side]),
+  )
 })

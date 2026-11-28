@@ -192,7 +192,13 @@
   animation: send 240ms ease-in-out both;
 }
 
-.placeholder { --tone: #57466e; --glass-light: 18%; position: absolute; bottom: 0; width: 55%; }
+.placeholder {
+  --tone: #57466e;
+  --glass-light: 18%;
+  position: absolute;
+  inset-inline: var(--stack-gutter);
+  bottom: 0;
+}
 
 .towerName {
   display: grid;

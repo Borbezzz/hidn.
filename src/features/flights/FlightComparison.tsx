@@ -11,7 +11,7 @@ import type { FlightMapLeg } from './flight-route-map'
 import { flightLayerKey, flightTotal, maxFlightComparisonTowers, rankFlightOptions, rememberComparedFare } from './flight-comparison'
 import { flightChargeTone, formatFlightMoney, type FlightOption, type FlightRequest } from './flight-data'
 import type { FlightSearchMode } from './flight-search'
-import { flightStackFrame, flightStackScale, layoutFlightStack } from './flight-stack'
+import { flightStackDepth, flightStackFrame, flightStackScale, layoutFlightStack } from './flight-stack'
 import styles from './flight-comparison.module.css'
 import slab from './flight-slab.module.css'
 
@@ -28,7 +28,7 @@ type Layer = { optionId: string; expenseId: string }
 type PointerStart = Layer & { pointerId: number; x: number; y: number; target: HTMLButtonElement }
 type Drag = Layer & { x: number; y: number; over: boolean }
 
-const narrowComparison = '(max-width: 58rem)'
+const narrowComparison = '(max-width: 66rem)'
 function subscribeToWidth(onChange: () => void) {
   const media = window.matchMedia(narrowComparison)
   media.addEventListener('change', onChange)
@@ -38,7 +38,9 @@ const isNarrowComparison = () => window.matchMedia(narrowComparison).matches
 const isWideOnServer = () => false
 
 function StackLinks({ revision }: { revision: string }) {
+  const maskId = useId()
   const line = useRef<SVGPolylineElement>(null)
+  const labelMask = useRef<SVGPathElement>(null)
   useLayoutEffect(() => {
     const polyline = line.current
     const board = polyline?.closest('[data-fare-chart]')
@@ -50,13 +52,26 @@ function StackLinks({ revision }: { revision: string }) {
         return `${left + width / 2 - frame.left},${top + height / 2 - frame.top}`
       })
       polyline.setAttribute('points', points.join(' '))
+      const cutouts = Array.from(board.querySelectorAll('[data-callout-text]'), (label) => {
+        const { left, top, width, height } = label.getBoundingClientRect()
+        return `M${left - frame.left - 3} ${top - frame.top - 2}h${width + 6}v${height + 4}h${-width - 6}z`
+      })
+      labelMask.current?.setAttribute('d', cutouts.join(' '))
     }
     draw()
     const observer = new ResizeObserver(draw)
     observer.observe(board)
     return () => observer.disconnect()
   }, [revision])
-  return <svg className={styles.stackLinks} aria-hidden="true"><polyline ref={line} /></svg>
+  return (
+    <svg className={styles.stackLinks} aria-hidden="true">
+      <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%" stroke="none">
+        <rect width="100%" height="100%" fill="white" />
+        <path ref={labelMask} fill="black" />
+      </mask>
+      <polyline ref={line} mask={`url(#${maskId})`} />
+    </svg>
+  )
 }
 
 function tripDay(value: string) {
@@ -93,14 +108,13 @@ function FlightTreemap({ layers, amount }: {
         <rect key={expense.id} x={x - w / 2 + 1} y={y + offset - h / 2 + 1}
           width={Math.max(0, w - 2)} height={Math.max(0, h - 2)} rx="2" fill={flightColors[flightChargeTone(expense)]} />
       ))}
-      {callouts.map(({ expense, price, x, y, width }, index) => {
-        const startX = x + width / 2 - 2
+      {callouts.map(({ expense, price, x, y }, index) => {
         const startY = y + offset
         const endY = (height - (callouts.length - 1) * 46) / 2 + index * 46
         return (
           <g key={expense.id} data-leader="">
-            <path d={`M ${startX} ${startY} H 216 L 231 ${endY} H 239`} />
-            <circle cx={startX} cy={startY} r="2" />
+            <path d={`M ${x} ${startY} H 216 L 231 ${endY} H 239`} />
+            <circle cx={x} cy={startY} r="2" />
             <foreignObject x="244" y={endY - 22} width="132" height="44">
               <div className={styles.chipCallout}><span>{expense.label}</span><strong>{price}</strong></div>
             </foreignObject>
@@ -392,7 +406,7 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
                   {prices.map(({ option, total }) => {
                     const removed = drafts[option.id] ?? noRemovals
                     const layers = option.expenses.filter(({ id }) => !removed.includes(id))
-                    const stack = layoutFlightStack(layers, flightStackScale(options, option), frame)
+                    const stack = layoutFlightStack(option.expenses, flightStackScale(options, option), frame, removed)
                     const savings = flightTotal(option.expenses) - total
                     const difference = total - lowestTotal
                     const totalLabel = savings ? 'Projected' : option.capturedFare ? 'Captured fare' : demo ? 'Sample per traveller'
@@ -420,7 +434,7 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
                         </header>
                         <div className={`${slab.plot} ${styles.stack}`} aria-label={`${option.airline} price layers`}>
                           {canCompare && <span data-stack-point="" className={styles.stackPoint}
-                            style={{ bottom: stack.height + 24 }} aria-hidden="true" />}
+                            style={{ bottom: stack.height + flightStackDepth }} aria-hidden="true" />}
                           {stack.layers.map((layer, index) => {
                             const { expense } = layer
                             const key = flightLayerKey(expense)
