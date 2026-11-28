@@ -2,9 +2,8 @@
   --flight-bg: var(--hidn-night);
   --flight-ink: var(--hidn-light);
   --flight-muted: var(--hidn-subtle);
+  --flight-divider: #b1cfff35;
   --flight-accent: var(--hidn-blue);
-  --flight-glass: var(--hidn-glass);
-  --flight-shadow: var(--hidn-glass-shadow);
   --flight-required: #49cba2;
   --flight-addon: #f2c969;
   --flight-extra: #fb8780;

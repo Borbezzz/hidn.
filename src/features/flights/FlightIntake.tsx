@@ -167,7 +167,7 @@ export function FlightIntake({ initialItinerary, onSearch }: {
       </div>
 
       {reviewing && (
-        <form className={`${styles.details} flight-glass-panel`} data-flight-review="" onSubmit={confirm} ref={details} aria-labelledby="flight-details-heading" noValidate>
+        <form className={styles.details} data-flight-review="" onSubmit={confirm} ref={details} aria-labelledby="flight-details-heading" noValidate>
           <ol className={styles.progress} aria-label="Trip search progress">
             <li data-state={stepState(routeReady)}>Route{routeReady ? <span className={styles.srOnly}> complete</span> : <span>Cities</span>}</li>
             <li data-state={stepState(datesReady)}>Dates{datesReady ? <span className={styles.srOnly}> complete</span> : <span>Travel days</span>}</li>

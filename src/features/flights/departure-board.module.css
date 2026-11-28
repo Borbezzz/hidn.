@@ -10,8 +10,6 @@
   justify-items: center;
   gap: 1.15rem;
   width: min(100%, 55rem);
-  padding: clamp(1.6rem, 4vw, 2.9rem) clamp(.85rem, 4vw, 2.5rem);
-  border-radius: 1.6rem;
   text-align: center;
 }
 

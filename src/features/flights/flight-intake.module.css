@@ -151,9 +151,7 @@
 }
 
 .details {
-  margin-top: 1rem;
-  padding: clamp(1rem, 4vw, 1.55rem);
-  border-radius: 1.15rem;
+  margin-top: clamp(1.5rem, 4vw, 2.35rem);
 }
 
 .progress {
@@ -204,13 +202,11 @@
 
 .trip {
   display: inline-flex;
-  gap: .15rem;
+  gap: .3rem;
   min-width: 0;
   margin: 0;
-  padding: .16rem;
+  padding: 0;
   border: 0;
-  border-radius: 999px;
-  background: #0b142454;
 }
 
 .trip label { position: relative; }
@@ -241,14 +237,14 @@
   min-width: 4.5rem;
   place-items: center;
   padding-inline: .65rem;
-  border-radius: 999px;
+  border-bottom: 2px solid transparent;
   color: var(--intake-muted);
   font-size: .81rem;
   cursor: pointer;
 }
 
 .trip input:checked + span {
-  background: #c1deff2c;
+  border-color: var(--intake-accent);
   color: var(--intake-ink);
   font-weight: 620;
 }
@@ -277,10 +273,10 @@
   width: 100%;
   min-width: 0;
   min-height: 44px;
-  padding: .6rem .7rem;
+  padding: .6rem .25rem;
   border: 0;
-  border-radius: .55rem;
-  background: #0b162869;
+  border-bottom: 1px solid color-mix(in srgb, var(--intake-muted) 55%, transparent);
+  background: transparent;
   color: var(--intake-ink);
   font-size: .92rem;
   transition: background-color 130ms ease;
@@ -289,6 +285,7 @@
 .fields :is(input, select):hover { background-color: #11243d6f; }
 
 .fields [aria-invalid='true'] {
+  border-color: var(--intake-error);
   background: #703e4a45;
 }
 
@@ -354,7 +351,11 @@
   margin-block: 1.15rem .6rem;
 }
 
-.leg + .leg { margin-top: 1.2rem; }
+.leg + .leg {
+  margin-top: 1.2rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--flight-divider);
+}
 
 .legHeading,
 .legHeading > div {
@@ -541,18 +542,7 @@
   cursor: pointer;
 }
 
-.addLeg span {
-  display: grid;
-  width: 1.45rem;
-  height: 1.45rem;
-  place-items: center;
-  border-radius: 50%;
-  background: #a6cbff18;
-  font-size: 1.15rem;
-  line-height: 1;
-}
-
-.addLeg:hover span { background: #a6cbff35; }
+.addLeg span { font-size: 1.15rem; line-height: 1; }
 .addLeg:hover { color: var(--intake-ink); }
 
 .linkedSource { margin: 0; color: var(--intake-muted); font-size: .875rem; }

@@ -57,6 +57,7 @@ export function FlightEvidence({ fare, expense, mode, children }: {
   const amount = formatFlightMoney(expense.amountMinor, fare.currency)
   const tone = flightChargeTone(expense)
   const category = tone === 'required' ? 'Required' : tone === 'addon' ? 'Add-on' : 'Extra'
+  const excerpt = demo ? null : evidence?.excerpt ?? (!evidence ? 'No separate capture was available for this charge.' : null)
   const summary = demo ? fare.expenses.map(({ label, amountMinor }) => `${label} ${formatFlightMoney(amountMinor, fare.currency)}`).join(', ') : null
   const description = demo ? `${fare.airline} sample order summary. ${summary}.` : `${sourceName} fare capture for ${fare.airline}`
 
@@ -103,12 +104,10 @@ export function FlightEvidence({ fare, expense, mode, children }: {
             ))}
           </dl>
         )}
-        <figcaption className={styles.caption}>
-          {evidence?.excerpt && <p>{evidence.excerpt}</p>}
+        {(excerpt || evidence?.annotation) && <figcaption className={styles.caption}>
+          {excerpt && <p>{excerpt}</p>}
           {evidence?.annotation && <p>{evidence.annotation}</p>}
-          {demo && <p>{category} charge in the sample order summary.</p>}
-          {!demo && !evidence && <p>No separate capture was available for this charge.</p>}
-        </figcaption>
+        </figcaption>}
       </figure>
       {capturedAt && !Number.isNaN(capturedAt.getTime()) && (
         <time className={styles.captureTime} dateTime={capturedAt.toISOString()}>Read {capturedAtFormat.format(capturedAt)} London time</time>

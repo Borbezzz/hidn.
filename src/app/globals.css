@@ -28,9 +28,6 @@ button, input, select, textarea {
   --hidn-light: #f4f8ff;
   --hidn-subtle: #c1cde0;
   --hidn-blue: #aecfff;
-  --hidn-glass: linear-gradient(145deg, #243651b3, #131e31b8 64%, #0e1829c7);
-  --hidn-glass-shadow: inset 0 1px #fff2, inset 0 -1px #0004, 0 12px 32px #06030c32;
-  --flight-control-glass: linear-gradient(153deg, #d7e8ff30, #739edb1a 65%, #85b7f426);
   --hidn-glow-position: 77% 64%;
   position: relative;
   isolation: isolate;
@@ -71,7 +68,6 @@ button, input, select, textarea {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .hidn-shell { --hidn-glass: #192941; }
   .flight-glass-panel::before { background: #192941; }
   .flight-glass-panel::before, .flight-glass-panel::after { backdrop-filter: none; }
 }

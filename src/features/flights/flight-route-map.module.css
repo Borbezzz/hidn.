@@ -3,44 +3,49 @@
   display: grid;
   gap: .2rem .45rem;
   min-width: 0;
-  padding: .45rem .9rem .8rem;
-  border-radius: 1.25rem;
 }
 
 .routes:has(.globe) {
-  grid-template-columns: minmax(0, 1.5fr) minmax(7rem, 1fr);
+  grid-template-columns: minmax(0, 1.618fr) minmax(7rem, 1fr);
 }
 
-.header {
+.heading {
   grid-column: 1 / -1;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: .5rem;
-}
-
-.header h2 {
   margin: 0;
   color: var(--fare-ink);
   font-size: .94rem;
   font-weight: 650;
 }
 
-.controls { display: flex; gap: .25rem; }
+.globeFrame { position: relative; min-width: 0; }
 
 .reset {
-  min-height: 44px;
-  padding: 0 .45rem;
+  position: absolute;
+  inset: 0 0 auto auto;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
   border: 0;
   border-radius: .35rem;
   background: transparent;
   color: var(--fare-muted);
-  font: inherit;
-  font-size: .8rem;
   cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .reset:hover { background: #ffffff12; color: var(--fare-ink); }
+.globeFrame:has(:focus-visible) .reset { opacity: 1; pointer-events: auto; }
+
+@media (hover: hover) {
+  .globeFrame:hover .reset { opacity: 1; pointer-events: auto; }
+}
+
+@media (hover: none) {
+  .globeFrame[data-adjusted='true'] .reset { opacity: 1; pointer-events: auto; }
+}
 
 .globe {
   display: block;
@@ -89,7 +94,7 @@
   width: 100%;
   min-height: 44px;
   padding: .35rem .4rem;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: .35rem;
   background: transparent;
   color: var(--fare-muted);
@@ -101,7 +106,8 @@
 
 .legend button { cursor: pointer; }
 .legend button:hover { background: #ffffff12; }
-.legend button[aria-pressed='true'] { background: #92bfff24; color: var(--fare-ink); }
+.legend button[aria-pressed='true'] { color: var(--fare-ink); }
+.legend button[aria-pressed='true'] strong { text-decoration: underline; text-underline-offset: .2em; }
 .legend small { display: block; color: var(--fare-muted); font-size: .7rem; }
 .routes :focus-visible { outline: 2px solid var(--fare-accent); outline-offset: 1px; }
 

@@ -128,12 +128,13 @@ function drawGlobe(canvas: HTMLCanvasElement, size: Size, view: GlobeView, route
   }
 }
 
-export function FlightGlobe({ routes, view, resetVersion, autoRotate, onView, onRoute, onReset, descriptionId }: {
+export function FlightGlobe({ routes, view, resetVersion, autoRotate, onView, onInteractionEnd, onRoute, onReset, descriptionId }: {
   routes: readonly GlobeRoute[]
   view: GlobeView
   resetVersion: number
   autoRotate: boolean
   onView: (view: GlobeView) => void
+  onInteractionEnd: () => void
   onRoute: (key: string) => void
   onReset: () => void
   descriptionId: string
@@ -141,8 +142,6 @@ export function FlightGlobe({ routes, view, resetVersion, autoRotate, onView, on
   const canvas = useRef<HTMLCanvasElement>(null)
   const drag = useRef<Drag | null>(null)
   const camera = useRef(view)
-  const [hovered, setHovered] = useState(false)
-  const [focused, setFocused] = useState(false)
   const [visible, setVisible] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [size, setSize] = useState<Size>({ width: 0, height: 0 })
@@ -171,7 +170,7 @@ export function FlightGlobe({ routes, view, resetVersion, autoRotate, onView, on
     const node = canvas.current
     if (!node || !size.width || !size.height) return
     drawGlobe(node, size, camera.current, routes)
-    if (!autoRotate || !visible || hovered || focused || dragging) return
+    if (!autoRotate || !visible || dragging) return
 
     let frame = 0
     let previous = performance.now()
@@ -189,10 +188,10 @@ export function FlightGlobe({ routes, view, resetVersion, autoRotate, onView, on
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [autoRotate, dragging, focused, hovered, latitude, longitude, resetVersion, routes, size, visible])
+  }, [autoRotate, dragging, latitude, longitude, resetVersion, routes, size, visible])
 
   function start(event: PointerEvent<HTMLCanvasElement>) {
-    if (!event.isPrimary || event.button !== 0) return
+    if (!event.isPrimary || event.button !== 0 || drag.current) return
     drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, view: camera.current, moved: false }
     event.currentTarget.setPointerCapture(event.pointerId)
   }
@@ -209,15 +208,18 @@ export function FlightGlobe({ routes, view, resetVersion, autoRotate, onView, on
     onView(rotateView(pointer.view, -dx * degrees, dy * degrees))
   }
 
-  function clear() {
+  function clear(event: PointerEvent<HTMLCanvasElement>) {
+    const pointer = drag.current
+    if (pointer?.id !== event.pointerId) return
     drag.current = null
+    if (pointer.moved) onInteractionEnd()
     setDragging(false)
   }
 
   function finish(event: PointerEvent<HTMLCanvasElement>) {
     const pointer = drag.current
     if (pointer?.id !== event.pointerId) return
-    clear()
+    clear(event)
     if (pointer.moved) return
 
     const bounds = event.currentTarget.getBoundingClientRect()
@@ -246,13 +248,12 @@ export function FlightGlobe({ routes, view, resetVersion, autoRotate, onView, on
     } else if (Object.hasOwn(rotationKeys, event.key)) {
       event.preventDefault()
       onView(rotateView(camera.current, ...rotationKeys[event.key]))
+      onInteractionEnd()
     }
   }
 
   return <canvas ref={canvas} className={styles.globe} data-dragging={dragging}
     role="group" tabIndex={0} aria-label="Rotatable flight globe" aria-describedby={descriptionId}
     onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={clear} onLostPointerCapture={clear}
-    onPointerEnter={(event) => { if (event.pointerType === 'mouse' || event.pointerType === 'pen') setHovered(true) }}
-    onPointerLeave={() => setHovered(false)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
     onKeyDown={handleKeys} />
 }

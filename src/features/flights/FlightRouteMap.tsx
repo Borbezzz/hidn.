@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { FlightGlobe } from './FlightGlobe'
 import { viewOf, type GlobeView } from './flight-globe'
 import { collectMapRoutes, type FlightMapLeg } from './flight-route-map'
@@ -6,6 +6,7 @@ import styles from './flight-route-map.module.css'
 
 const routeColours = ['#9ccaff', '#83dcea', '#f3c899', '#a4dec8', '#f1aecf', '#aabcf9']
 const motionQuery = '(prefers-reduced-motion: reduce)'
+const rotationResumeDelay = 5000
 
 function subscribeToMotion(onChange: () => void) {
   const media = window.matchMedia(motionQuery)
@@ -29,9 +30,9 @@ export function FlightRouteMap({ legs, activeLeg, activeOptionId }: {
   const routes = useMemo(() => collectMapRoutes(legs), [legs])
   const [inspection, setInspection] = useState<{ key: string; optionId: string | null } | null>(null)
   const reducedMotion = useSyncExternalStore(subscribeToMotion, prefersReducedMotion, () => true)
-  const [rotation, setRotation] = useState<boolean | null>(null)
+  const [rotationPaused, setRotationPaused] = useState(false)
+  const resumeRotation = useRef<number | undefined>(undefined)
   const [resetVersion, setResetVersion] = useState(0)
-  const autoRotate = rotation ?? !reducedMotion
   const [manual, setManual] = useState<{ key: string | undefined; view: GlobeView } | null>(null)
   const inspected = inspection?.optionId === activeOptionId ? inspection.key : null
   const hasSelectedRoute = activeOptionId !== null && routes.some(({ faresByLeg }) => faresByLeg[activeLeg]?.includes(activeOptionId))
@@ -52,10 +53,18 @@ export function FlightRouteMap({ legs, activeLeg, activeOptionId }: {
   const view = manualView ?? centeredView
   const ordered = [...drawable.filter(({ focused }) => !focused), ...drawable.filter(({ focused }) => focused)]
 
+  useEffect(() => () => window.clearTimeout(resumeRotation.current), [])
+
+  function pauseRotation() {
+    window.clearTimeout(resumeRotation.current)
+    setRotationPaused(true)
+    resumeRotation.current = window.setTimeout(() => setRotationPaused(false), rotationResumeDelay)
+  }
+
   function inspect(key: string) {
     setInspection({ key, optionId: activeOptionId })
     setManual(null)
-    setRotation(false)
+    pauseRotation()
     setResetVersion((previous) => previous + 1)
   }
 
@@ -63,24 +72,26 @@ export function FlightRouteMap({ legs, activeLeg, activeOptionId }: {
     setInspection(null)
     setManual(null)
     setResetVersion((previous) => previous + 1)
+    pauseRotation()
   }
 
   return (
-    <section className={`${styles.routes} flight-glass-panel`} aria-labelledby={title}>
-      <div className={styles.header}>
-        <h2 id={title}>Flight routes</h2>
-        {!!drawable.length && <div className={styles.controls}>
-          <button className={styles.reset} type="button" onClick={() => setRotation(!autoRotate)}>
-            {autoRotate ? 'Pause rotation' : 'Start rotation'}
-          </button>
-          <button className={styles.reset} type="button" onClick={reset}>Reset view</button>
-        </div>}
-      </div>
+    <section className={styles.routes} aria-labelledby={title}>
+      <h2 id={title} className={styles.heading}>Flight routes</h2>
       {!!drawable.length && (
         <>
-          <FlightGlobe routes={ordered} view={view} resetVersion={resetVersion} autoRotate={autoRotate} onView={(next) => setManual({ key: centerKey, view: next })}
-            onRoute={inspect} onReset={reset} descriptionId={instructions} />
-          <p className={styles.instructions} id={instructions}>Drag or use arrow keys to rotate. Select a route to centre it.</p>
+          <div className={styles.globeFrame} data-adjusted={Boolean(manualView || inspected)}>
+            <FlightGlobe routes={ordered} view={view} resetVersion={resetVersion} autoRotate={!reducedMotion && !rotationPaused}
+              onView={(next) => setManual({ key: centerKey, view: next })}
+              onInteractionEnd={pauseRotation} onRoute={inspect} onReset={reset} descriptionId={instructions} />
+            <button className={styles.reset} type="button" aria-label="Reset globe view" onClick={reset}>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6"
+                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 1 2.7 6.4M3 5v7h7" />
+              </svg>
+            </button>
+          </div>
+          <p className={styles.srOnly} id={instructions}>Drag or use arrow keys to rotate. Press Home to reset.</p>
         </>
       )}
       {display.length ? (

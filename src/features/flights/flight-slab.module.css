@@ -109,7 +109,7 @@ button.charge .shape::before {
   justify-items: start;
 }
 
-.callout strong { color: var(--tone); }
+.callout strong { color: var(--slab-price, var(--tone)); }
 
 .leader {
   position: absolute;
