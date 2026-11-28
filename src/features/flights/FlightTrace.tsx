@@ -1,16 +1,59 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { flightChargeTone, formatFlightMoney } from './flight-data'
 import type { FlightOption, FlightRequest } from './flight-data'
 import { initialFlightProgress, updateFlightProgress } from './flight-search'
-import type { FlightSearchEvent, FlightSearchMode } from './flight-search'
+import type { FlightHandoff, FlightSearchEvent, FlightSearchMode } from './flight-search'
 import styles from './flight-trace.module.css'
 import slab from './flight-slab.module.css'
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric', month: 'short', timeZone: 'UTC',
 })
+const agentStates = { queued: 'Queued', working: 'Checking', complete: 'Done', error: 'Unavailable' }
+
+function AgentHandoff({ boardRef, agentId, optionId, expenseId }: FlightHandoff & {
+  boardRef: RefObject<HTMLElement | null>
+}) {
+  const beamRef = useRef<HTMLSpanElement>(null)
+  const [finished, setFinished] = useState(false)
+
+  useLayoutEffect(() => {
+    if (finished || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const board = boardRef.current
+    const beam = beamRef.current
+    const agent = board?.querySelector(`[data-agent-id="${CSS.escape(agentId)}"]`)
+    const layer = board?.querySelector<HTMLElement>(
+      `[data-option-id="${CSS.escape(optionId)}"][data-expense-id="${CSS.escape(expenseId)}"]`,
+    )
+    if (!board || !beam || !agent || !layer) return
+
+    const measure = () => {
+      const frame = board.getBoundingClientRect()
+      const start = agent.getBoundingClientRect()
+      const end = layer.getBoundingClientRect()
+      const x = start.left + start.width / 2
+      const dx = end.left + end.width / 2 - x
+      const dy = end.top - start.bottom
+      beam.style.setProperty('--beam-x', `${x - frame.left}px`)
+      beam.style.setProperty('--beam-y', `${start.bottom - frame.top}px`)
+      beam.style.setProperty('--beam-length', `${Math.hypot(dx, dy)}px`)
+      beam.style.setProperty('--beam-angle', `${Math.atan2(dy, dx)}rad`)
+      beam.dataset.tone = layer.dataset.tone
+    }
+
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(board)
+    return () => observer.disconnect()
+  }, [boardRef, agentId, optionId, expenseId, finished])
+
+  return finished ? null : <span ref={beamRef} className={styles.beam} aria-hidden="true" data-handoff={agentId}
+    onAnimationEnd={(event) => {
+      if (!event.nativeEvent.pseudoElement) setFinished(true)
+    }} />
+}
 
 type FlightTraceProps = {
   request: FlightRequest
@@ -27,7 +70,8 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
   const [progress, setProgress] = useState(initialFlightProgress)
   const [attempt, setAttempt] = useState(0)
   const heading = useRef<HTMLHeadingElement>(null)
-  const { agents, options, status, error } = progress
+  const board = useRef<HTMLElement>(null)
+  const { agents, options, status, error, handoffs } = progress
   const id = useId()
 
   useEffect(() => {
@@ -98,24 +142,13 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
     request.flexDays ? `±${request.flexDays} days` : null, request.fareClass,
     `${request.travellers} ${request.travellers === 1 ? 'traveller' : 'travellers'}`]
   const title = status === 'complete' ? 'Your fares are ready' : status === 'error' ? 'Search paused' : 'Finding your fares'
-  const agentNodes = (side: number) => agents.filter((_, index) => index % 2 === side).map((agent) => (
-    <li className={styles.node} key={agent.id} data-state={agent.status}>
-      <span className={styles.dot} aria-hidden="true" />
-      <div>
-        <strong>{agent.label}</strong>
-        <p>{agent.message}</p>
-      </div>
-    </li>
-  ))
-
   return (
-    <section className={styles.root} aria-labelledby={id}>
+    <section className={styles.root} aria-labelledby={id} data-search-state={status}>
       <header className={styles.toolbar}>
         <button type="button" className={styles.back} onClick={onBack}><span aria-hidden="true">←</span> Edit trip</button>
-        <span className={styles.mode}><i aria-hidden="true" />{mode === 'demo' ? 'Demo replay' : 'Live search'}</span>
+        <span className={styles.mode}><i aria-hidden="true" />{mode === 'demo' ? 'Sample fares' : 'Live search'}</span>
       </header>
       <div className={styles.stage}>
-        <ul className={styles.nodes} aria-label="Search activity" aria-live="polite">{agentNodes(0)}</ul>
         <div className={styles.trip}>
           <h1 id={id} ref={heading} tabIndex={-1}>{title}</h1>
           <p className={styles.route}>{origin && destination
@@ -123,10 +156,24 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
             : request.flightUrl && new URL(request.flightUrl).hostname.replace(/^www\./, '')}</p>
           <p className={styles.criteria}>{criteria.filter(Boolean).join(' · ')}</p>
         </div>
-        <ul className={styles.nodes} aria-label="Source activity" aria-live="polite">{agentNodes(1)}</ul>
       </div>
 
-      <section aria-label="Sourced fare layers" className={styles.findings}>
+      <section aria-label="Agents and fare layers" className={styles.findings} ref={board}>
+        {agents.length > 0 && (
+          <ul className={styles.nodes} aria-label="Search agents" aria-live="polite">
+            {agents.map((agent) => (
+              <li className={styles.node} key={agent.id} data-agent-id={agent.id} data-state={agent.status}>
+                <div className={styles.nodeHeading}>
+                  <span className={styles.dot} aria-hidden="true" />
+                  <strong>{agent.label}</strong>
+                </div>
+                <p><span className={styles.agentState}>{status === 'error' && agent.status === 'working' ? 'Paused' : agentStates[agent.status]}</span>
+                  {agent.message && <> · {agent.message}</>}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className={styles.findingsHeading}>
           <p role="status">{findings ? `${findings} sourced ${findings === 1 ? 'layer' : 'layers'}` : 'Waiting for the first fare'}</p>
           <ul className={styles.legend} aria-label="Price categories">
@@ -135,19 +182,26 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
             <li data-tone="extra">Optional extra</li>
           </ul>
         </div>
-        <div className={styles.towers}>
+        <div className={styles.towers} data-demo={mode === 'demo'}>
           {(options.length ? options : [null, null, null]).map((option, index) => (
-            <div className={styles.tower} key={option?.id ?? index} aria-hidden={!option || undefined}>
+            <div className={styles.tower} key={option?.id ?? index} aria-hidden={!option || undefined}
+              data-fed={mode === 'demo' || Boolean(option?.sourceAgentId)}>
               <ol className={styles.stack} aria-label={option ? `${option.airline} price layers` : undefined}>
                 {option?.expenses.map((expense) => (
-                  <li className={styles.layer} data-tone={flightChargeTone(expense)} key={expense.id}>
-                    <span className={`${styles.layerFace} ${slab.slab}`}>
-                      <span>{expense.label}</span>
-                      <strong>{formatFlightMoney(expense.amountMinor, option.currency)}</strong>
+                  <li className={styles.layer} data-tone={flightChargeTone(expense)} key={expense.id}
+                    data-option-id={option.id} data-expense-id={expense.id}>
+                    <span className={slab.slab}>
+                      <span className={slab.glass} aria-hidden="true"><span className={slab.top} /></span>
+                      <span className={`${styles.layerLabel} ${slab.label}`}>
+                        <span>{expense.label}</span>
+                        <strong>{formatFlightMoney(expense.amountMinor, option.currency)}</strong>
+                      </span>
                     </span>
                   </li>
                 ))}
-                {!option && <li className={`${styles.placeholder} ${slab.slab}`} />}
+                {!option && <li className={`${styles.placeholder} ${slab.slab}`}>
+                  <span className={slab.glass} aria-hidden="true"><span className={slab.top} /></span>
+                </li>}
               </ol>
               {option && <div className={styles.towerName}>
                 <strong>{option.airline}</strong>
@@ -156,6 +210,9 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
             </div>
           ))}
         </div>
+        {active && handoffs.map((handoff) => (
+          <AgentHandoff key={`${handoff.optionId}:${handoff.expenseId}`} boardRef={board} {...handoff} />
+        ))}
       </section>
       <footer className={styles.toolbar}>
         <p className={styles.feedback} role={error ? 'alert' : 'status'}>

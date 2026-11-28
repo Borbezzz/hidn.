@@ -35,34 +35,6 @@
   font-size: clamp(2.35rem, 6vw, 3.75rem);
 }
 
-.example {
-  display: flex;
-  align-items: baseline;
-  gap: .55rem;
-  width: fit-content;
-  max-width: 100%;
-  min-height: 44px;
-  margin: 0 auto .5rem;
-  padding: .6rem .8rem;
-  border: 0;
-  border-radius: .7rem;
-  background: #100b1d26;
-  color: var(--intake-ink);
-  font-size: .875rem;
-  line-height: 1.5;
-  text-align: start;
-  cursor: pointer;
-  transition: background-color 130ms ease;
-}
-
-.example strong {
-  flex-shrink: 0;
-  color: var(--intake-accent);
-  font-weight: 650;
-}
-
-.example:hover { background-color: #29213b80; }
-
 .prompt,
 .details {
   background: var(--flight-glass, linear-gradient(135deg, #2a2440c9, #171423ba 68%));
@@ -78,6 +50,8 @@
   padding: .45rem;
   border-radius: 1.1rem;
 }
+
+[data-review] .prompt { grid-template-columns: minmax(0, 1fr); }
 
 .prompt textarea {
   min-width: 0;
@@ -131,15 +105,6 @@
 .primary:hover { filter: brightness(1.08); }
 .primary:active { scale: .98; }
 
-.alternatives {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: .25rem 1.1rem;
-  margin-top: .7rem;
-}
-
-.alternatives button,
 .linkButton {
   min-height: 44px;
   padding: .35rem .15rem;
@@ -150,12 +115,6 @@
   cursor: pointer;
 }
 
-.alternatives button:first-child {
-  color: var(--intake-accent);
-  font-weight: 620;
-}
-
-.alternatives button:hover,
 .linkButton:hover {
   text-decoration: underline;
   text-underline-offset: .22em;
@@ -360,8 +319,8 @@
 }
 
 @media (max-width: 31rem) {
-  .example { display: grid; gap: .2rem; }
   .prompt { grid-template-columns: minmax(0, 1fr); }
+  .prompt textarea { min-height: 7.75rem; }
   .progress li { flex-direction: column; gap: .2rem; }
 }
 

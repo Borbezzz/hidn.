@@ -33,10 +33,27 @@ const bodySchema = z.strictObject({
 
 type Emit = (event: FlightSearchEvent) => void
 
+const replayChecks = [
+  { id: 'fare', start: 0, quotes: [440, 780, 1120], message: 'Matching flights across the sample checkouts.' },
+  { id: 'taxes', start: 540, quotes: [1640, 1360, 1880], message: 'Separating taxes and carrier fees from the fare.' },
+  { id: 'bag', start: 850, quotes: [2150, 2410, 2670], message: 'Checking the cabin bag allowance for each fare.' },
+  { id: 'seat', start: 1190, quotes: [3210, 2920, 3740], message: 'Opening the seat maps to price a window seat.' },
+  { id: 'checked-bags', start: 1390, quotes: [3990, 3470, 4280], message: 'Adding two large suitcases to each quote.' },
+  { id: 'bike', start: 1690, quotes: [6040, 5480, 6520], message: 'Finding the bicycle rate under sports equipment.' },
+  { id: 'insurance', start: 2010, quotes: [4850, 5120, 4540], message: 'Reading each checkout’s insurance offer.' },
+]
+
 async function replay(request: FlightRequest, emit: Emit, signal: AbortSignal) {
   const leg = sampleFlightItinerary.requests.findIndex(({ origin, destination }) => request.origin === origin && request.destination === destination)
   const options = sampleFlightOptions[leg] ?? flightOptions
-  emit({ type: 'agent', id: 'fares', label: 'Fare search', status: 'working', message: 'Opening the sample fare results.' })
+  const checks = replayChecks.flatMap((check) => {
+    const label = options[0].expenses.find(({ id }) => id === check.id)?.label
+    return label ? [{ ...check, label }] : []
+  })
+  for (const { id, label } of checks) {
+    emit({ type: 'agent', id, label, status: id === 'fare' ? 'working' : 'queued',
+      message: id === 'fare' ? 'Opening the sample fare results.' : '' })
+  }
   await delay(420, undefined, { signal })
   for (const option of options) {
     const evidence = leg < 0 ? undefined : Object.fromEntries(option.expenses.map((expense) => [
@@ -44,23 +61,23 @@ async function replay(request: FlightRequest, emit: Emit, signal: AbortSignal) {
     ]))
     emit({ type: 'option', option: { ...option, sourceName: option.airline, evidence, expenses: [] } })
   }
-  const layers = [
-    { id: 'fares', label: 'Fare search', activity: 'Reading the displayed fares.' },
-    { id: 'taxes', label: 'Taxes and fees', activity: 'Checking the charges included with each ticket.' },
-    { id: 'bags', label: 'Baggage', activity: 'Checking the cabin bag option on each checkout.' },
-    { id: 'seats', label: 'Seat selection', activity: 'Checking the price of advance seat selection.' },
-  ]
-  for (const [index, agent] of layers.entries()) {
-    emit({ type: 'agent', id: agent.id, label: agent.label, status: 'working', message: agent.activity })
-    for (const option of options) {
-      await delay(170, undefined, { signal })
-      const expense = option.expenses[index]
-      emit({ type: 'expense', optionId: option.id, expense })
-      emit({ type: 'agent', id: agent.id, label: agent.label, status: 'working',
-        message: `${option.airline} · ${expense.label} ${formatFlightMoney(expense.amountMinor)}` })
-    }
-    emit({ type: 'agent', id: agent.id, label: agent.label, status: 'complete', message: 'Read all three sample checkouts.' })
-  }
+  const pace = leg === 1 ? .92 : 1
+  await Promise.all(checks.map(async ({ id, label, start, quotes, message }) => {
+    if (start) await delay(start * pace, undefined, { signal })
+    emit({ type: 'agent', id, label, status: 'working', message })
+    let latestQuote = message
+    await Promise.all(options.map(async (option, index) => {
+      const expense = option.expenses.find((charge) => charge.id === id)
+      if (!expense) return
+      const quoteAt = quotes[(index + Math.max(leg, 0)) % quotes.length]
+      await delay((quoteAt - start) * pace, undefined, { signal })
+      latestQuote = `${option.airline} · ${formatFlightMoney(expense.amountMinor)}`
+      emit({ type: 'expense', optionId: option.id, expense, agentId: id })
+      emit({ type: 'agent', id, label, status: 'working', message: latestQuote })
+    }))
+    emit({ type: 'agent', id, label, status: 'complete', message: latestQuote })
+  }))
+  await delay(420, undefined, { signal })
   emit({ type: 'complete' })
 }
 
@@ -81,7 +98,7 @@ export async function POST(incoming: Request) {
 
   const { request, mode } = parsed.data
   if (mode === 'demo' && (!request.origin || !request.destination || !request.departure
-    || (request.trip === 'return' && !request.returnDate))) return message('Check the demo route and dates.', 422)
+    || (request.trip === 'return' && !request.returnDate))) return message('Check the route and dates.', 422)
   const key = process.env.HAI_API_KEY
   if (mode === 'live') {
     const today = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone: 'Europe/London' }).format(new Date())

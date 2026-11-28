@@ -40,7 +40,7 @@ function merchantMemory(): MerchantMemory {
 }
 
 function sandboxUrl() {
-  const configured = process.env.SANDBOX_URL || (process.env.VERCEL_URL && `https://${process.env.VERCEL_URL}`)
+  const configured = process.env.SANDBOX_URL
   if (!configured) return null
   const url = new URL(configured)
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {

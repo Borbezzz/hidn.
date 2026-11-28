@@ -38,12 +38,12 @@ const memoryHost = (source: Source, merchant: string) => (source === 'live' ? me
 function parseCreate(body: unknown, supportedUrl: Dependencies['supportedUrl']): { source: Source; url: string } {
   const parsed = createSessionRequestSchema.safeParse(body)
   if (!parsed.success) {
-    throw new HttpError(422, 'invalid_request', 'Send an HTTPS checkout link or choose a demo.')
+    throw new HttpError(422, 'invalid_request', 'Send an HTTPS checkout link or use the sample checkout.')
   }
   if ('demo' in parsed.data) return { source: parsed.data.demo, url: '' }
   const approvedTarget = supportedUrl(parsed.data.checkoutUrl)
   if (!approvedTarget) {
-    throw new HttpError(422, 'unsupported_checkout', 'That checkout is not supported yet. Try the demo checkout.')
+    throw new HttpError(422, 'unsupported_checkout', 'That checkout is not supported yet.')
   }
   return { source: approvedTarget === 'sandbox' ? approvedTarget : 'live', url: parsed.data.checkoutUrl }
 }
@@ -148,7 +148,7 @@ export function createSessionService({
       const { source, url } = parseCreate(body, supportedUrl)
       const agent = requireAgent(source)
       const id = randomUUID()
-      const merchant = source === 'live' ? new URL(url).hostname : 'Demo Shop'
+      const merchant = source === 'live' ? new URL(url).hostname : 'Sample checkout'
       const remembered = (await hints?.lookup(memoryHost(source, merchant))) ?? []
       const at = timestamp()
       await store.insert({

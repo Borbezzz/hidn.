@@ -45,6 +45,8 @@ export type FlightOption = {
   currency?: string
   sourceUrl?: string
   sourceName?: string
+  sourceAgentId?: string
+  capturedFare?: boolean
   stops?: number
   layoverMinutes?: number
   evidence?: Record<string, FlightChargeEvidence>
@@ -63,17 +65,26 @@ const sampleOutbound: FlightRequest = {
 }
 
 export const sampleFlightItinerary: FlightItinerary = {
-  prompt: 'One-way London to San Francisco on 8 February 2027, then San Francisco to Sydney on 15 February 2027. Economy with a cabin bag and a window seat.',
+  prompt: 'One-way London to San Francisco on 8 February 2027, then San Francisco to Sydney on 15 February 2027. Economy with two large checked suitcases, one cabin bag, a window seat, bike check-in and travel insurance on both flights.',
   requests: [sampleOutbound, { ...sampleOutbound, origin: 'San Francisco', destination: 'Sydney', departure: '2027-02-15' }],
 }
 
-function flightCharges(fare: number, taxes: number, bag: number, seat: number): readonly Expense[] {
-  return [
+function flightCharges(fare: number, taxes: number, bag: number, seat: number,
+  extras?: { checkedBags: number; bike: number; insurance: number }): readonly Expense[] {
+  const charges: Expense[] = [
     { id: 'fare', label: 'Flight fare', kind: 'item', amountMinor: fare, removable: false, evidenceIds: ['fare'] },
     { id: 'taxes', label: 'Taxes and fees', kind: 'tax', amountMinor: taxes, removable: false, evidenceIds: ['taxes'] },
     { id: 'bag', label: 'Cabin bag', kind: 'add_on', amountMinor: bag, removable: true, evidenceIds: ['bag'] },
     { id: 'seat', label: 'Seat selection', kind: 'add_on', amountMinor: seat, removable: true, evidenceIds: ['seat'] },
   ]
+  if (extras) {
+    charges.push(
+      { id: 'checked-bags', label: '2 large checked suitcases', kind: 'add_on', amountMinor: extras.checkedBags, removable: true, evidenceIds: ['checked-bags'] },
+      { id: 'bike', label: 'Bike check-in', kind: 'add_on', amountMinor: extras.bike, removable: true, evidenceIds: ['bike'] },
+      { id: 'insurance', label: 'Travel insurance', kind: 'add_on', amountMinor: extras.insurance, removable: true, evidenceIds: ['insurance'] },
+    )
+  }
+  return charges
 }
 
 export const flightOptions: readonly FlightOption[] = [
@@ -97,19 +108,25 @@ export const flightOptions: readonly FlightOption[] = [
 export const sampleFlightOptions: readonly (readonly FlightOption[])[] = [
   [
     { ...flightOptions[0], departureTime: '10:15', arrivalTime: '13:25', duration: '11h 10m',
-      expenses: flightCharges(31_500, 12_400, 2_800, 1_200) },
+      agentNote: 'Lowest base fare. Bike check-in adds £95.',
+      expenses: flightCharges(31_500, 12_400, 2_800, 1_200, { checkedBags: 14_000, bike: 9_500, insurance: 3_600 }) },
     { ...flightOptions[1], departureTime: '11:40', arrivalTime: '14:30', duration: '10h 50m',
-      expenses: flightCharges(32_000, 11_100, 1_200, 800) },
+      agentNote: 'Lowest total with all requested extras.',
+      expenses: flightCharges(32_000, 11_100, 1_200, 800, { checkedBags: 16_000, bike: 5_500, insurance: 2_300 }) },
     { ...flightOptions[2], departureTime: '14:10', arrivalTime: '17:40', duration: '11h 30m',
-      expenses: flightCharges(34_600, 12_300, 800, 500) },
+      agentNote: 'Lowest price for the two checked suitcases at £110.',
+      expenses: flightCharges(34_600, 12_300, 800, 500, { checkedBags: 11_000, bike: 8_000, insurance: 2_900 }) },
   ],
   [
     { ...flightOptions[0], departureTime: '22:55', arrivalTime: '09:00 +2', duration: '15h 05m',
-      expenses: flightCharges(43_000, 9_600, 2_800, 1_200) },
+      agentNote: 'Lowest base fare. Bike check-in adds £105.',
+      expenses: flightCharges(43_000, 9_600, 2_800, 1_200, { checkedBags: 15_000, bike: 10_500, insurance: 4_200 }) },
     { ...flightOptions[1], departureTime: '21:40', arrivalTime: '08:00 +2', duration: '15h 20m',
-      expenses: flightCharges(43_500, 8_300, 1_200, 800) },
+      agentNote: 'Lowest total with all requested extras.',
+      expenses: flightCharges(43_500, 8_300, 1_200, 800, { checkedBags: 17_000, bike: 6_500, insurance: 2_600 }) },
     { ...flightOptions[2], departureTime: '23:20', arrivalTime: '09:30 +2', duration: '15h 10m',
-      expenses: flightCharges(46_000, 8_100, 800, 500) },
+      agentNote: 'Lowest price for the two checked suitcases at £130.',
+      expenses: flightCharges(46_000, 8_100, 800, 500, { checkedBags: 13_000, bike: 9_200, insurance: 3_400 }) },
   ],
 ]
 

@@ -1,9 +1,12 @@
 import type { Expense } from '../../lib/contracts'
+import type { FlightOption } from './flight-data'
+
+export const maxFlightComparisonTowers = 3
 
 export function flightLayerKey({ id, kind, label }: Expense) {
   const name = label.toLowerCase()
   if (kind === 'item' || kind === 'tax' || kind === 'discount') return kind
-  if (id === 'bag' || /\b(bag|bags|baggage|luggage)\b/.test(name)) {
+  if (id === 'bag' || /\b(bags?|baggage|luggage|suitcases?)\b/.test(name)) {
     return /checked|hold/.test(name) ? 'checked-bag' : 'cabin-bag'
   }
   if (id === 'seat' || /\bseat\b/.test(name)) return 'seat'
@@ -12,4 +15,16 @@ export function flightLayerKey({ id, kind, label }: Expense) {
 
 export function flightTotal(expenses: readonly Expense[], removed: readonly string[] = []) {
   return expenses.reduce((total, expense) => removed.includes(expense.id) ? total : total + expense.amountMinor, 0)
+}
+
+export function rankFlightOptions(options: readonly FlightOption[], drafts: Record<string, readonly string[]> = {}) {
+  return options.map((option) => ({ option, total: flightTotal(option.expenses, drafts[option.id]) }))
+    .sort((left, right) => {
+      const currencyOrder = (left.option.currency ?? 'GBP').localeCompare(right.option.currency ?? 'GBP')
+      return currencyOrder || left.total - right.total
+    })
+}
+
+export function rememberComparedFare(current: readonly string[], id: string) {
+  return [id, ...current.filter((existing) => existing !== id)].slice(0, maxFlightComparisonTowers)
 }

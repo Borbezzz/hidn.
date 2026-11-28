@@ -1,30 +1,80 @@
 .slab {
-  --depth: clamp(.85rem, 1.9vw, 1.48rem);
-  isolation: isolate;
-  border-radius: .3rem .15rem .25rem .55rem;
-  background: linear-gradient(110deg, color-mix(in srgb, var(--tone) 29%, #211c2ede), color-mix(in srgb, var(--tone) 10%, #1c1828c2));
-  color: #fbf9ff;
-  box-shadow: inset 0 1px color-mix(in srgb, var(--tone) 42%, transparent), 0 .8rem 1rem #09061255;
+  --slab-corner: 74%;
+  --slab-left-y: .82rem;
+  --slab-right-y: 1.3rem;
+  --slab-corner-y: calc(var(--slab-left-y) + var(--slab-right-y));
+  --slab-thickness: 1.6rem;
+  --slab-height: calc(var(--slab-corner-y) + var(--slab-thickness));
+  --glass-light: 52%;
+  --glass-edge: color-mix(in srgb, #f6faff 60%, var(--tone));
+  display: block;
+  min-block-size: var(--slab-height);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #fff;
 }
 
-.slab::before, .slab::after {
+.slab:is([data-match='true'], [aria-pressed='true']) { --glass-light: 76%; }
+
+.glass, .top, .glass::before, .glass::after, .top::after {
   position: absolute;
-  z-index: -1;
+  inset: 0;
   pointer-events: none;
-  content: '';
 }
 
-.slab::before {
-  inset: calc(-1 * var(--depth)) calc(-1 * var(--depth)) 100% 0;
-  border-radius: .75rem .72rem 0 0;
-  background: linear-gradient(122deg, color-mix(in srgb, var(--tone) 52%, #ffffff22), color-mix(in srgb, var(--tone) 35%, #241b3d12) 81%);
-  box-shadow: inset 0 1px #ffffff46;
-  clip-path: polygon(var(--depth) 0, 100% 0, calc(100% - var(--depth)) 100%, 0 100%);
+.glass::before, .glass::after, .top::after { content: ''; }
+
+.glass::before {
+  clip-path: polygon(0 var(--slab-left-y), var(--slab-corner) var(--slab-corner-y),
+    var(--slab-corner) 100%, 0 calc(var(--slab-left-y) + var(--slab-thickness)));
+  background: linear-gradient(100deg, color-mix(in srgb, var(--tone) 24%, #251a313f), #0a091682);
+  backdrop-filter: blur(3px) saturate(145%);
 }
 
-.slab::after {
-  inset: calc(-1 * var(--depth)) calc(-1 * var(--depth)) 0 100%;
-  border-radius: 0 .74rem .55rem 0;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 44%, #2a233b60), color-mix(in srgb, var(--tone) 16%, #1c172b95));
-  clip-path: polygon(0 var(--depth), 100% 0, 100% calc(100% - var(--depth)), 0 100%);
+.glass::after {
+  clip-path: polygon(var(--slab-corner) var(--slab-corner-y), 100% var(--slab-right-y),
+    100% calc(var(--slab-right-y) + var(--slab-thickness)), var(--slab-corner) 100%);
+  background: linear-gradient(115deg, #16122755 50%, color-mix(in srgb, var(--tone) 40%, #221d373b));
+  backdrop-filter: blur(2px) saturate(155%);
+}
+
+.top {
+  clip-path: polygon(0 var(--slab-left-y), calc(100% - var(--slab-corner)) 0,
+    100% var(--slab-right-y), var(--slab-corner) var(--slab-corner-y));
+  background: linear-gradient(153deg, color-mix(in srgb, var(--glass-edge) var(--glass-light), transparent),
+    color-mix(in srgb, var(--tone) 13%, transparent) 42%, transparent 64%,
+    color-mix(in srgb, var(--tone) 34%, transparent));
+  backdrop-filter: blur(1.5px) saturate(165%) brightness(1.16);
+  backdrop-filter: url(#flight-glass-refraction) blur(1.5px) saturate(165%) brightness(1.16);
+}
+
+.top::after {
+  clip-path: polygon(evenodd, 0 var(--slab-left-y), calc(100% - var(--slab-corner)) 0,
+    100% var(--slab-right-y), var(--slab-corner) var(--slab-corner-y), 0 var(--slab-left-y),
+    1px var(--slab-left-y), var(--slab-corner) calc(var(--slab-corner-y) - 1px),
+    calc(100% - 2px) var(--slab-right-y), calc(100% - var(--slab-corner)) 1px, 1px var(--slab-left-y));
+  background: linear-gradient(90deg, var(--glass-edge), color-mix(in srgb, var(--tone) 72%, transparent));
+}
+
+.label {
+  position: absolute;
+  inset-inline: .55rem calc(100% - var(--slab-corner) + .45rem);
+  inset-block-start: calc(var(--slab-left-y) + (var(--slab-thickness) - 1rem) / 2);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .35rem;
+  min-height: 1rem;
+  transform: skewY(7deg);
+  transform-origin: left;
+  text-shadow: 0 1px 3px #0b0918;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass::before, .glass::after, .top { backdrop-filter: none; }
+  .glass::before { background: color-mix(in srgb, var(--tone) 22%, #181321); }
+  .glass::after { background: color-mix(in srgb, var(--tone) 35%, #181321); }
+  .top { background: color-mix(in srgb, var(--tone) 46%, #241b32); }
 }

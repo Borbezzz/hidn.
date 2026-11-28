@@ -139,10 +139,5 @@ export async function findProviderFares(request: FlightRequest, signal: AbortSig
         annotation: 'Provider fare for the whole trip. GBP is indicative and optional extras may cost more.' } },
     }]
   }).sort((left, right) => left.expenses[0].amountMinor - right.expenses[0].amountMinor)
-  const byCarrier = new Map<string, FlightOption>()
-  for (const option of options) {
-    if (!byCarrier.has(option.airline)) byCarrier.set(option.airline, option)
-  }
-  const distinct = new Set(byCarrier.values())
-  return [...distinct, ...options.filter((option) => !distinct.has(option))].slice(0, 3)
+  return options.slice(0, resultLimit)
 }

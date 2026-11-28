@@ -10,7 +10,9 @@ import { flightDateSamples, flightSources, isFlightSourcePage, linkedFlightSourc
 const api = DEFAULT_H_BASE_URL
 const providerOrigin = new URL(api).origin
 const terminal = new Set(['completed', 'failed', 'timed_out', 'interrupted'])
-const MAX_FARES = 3
+const maxSourceFares = 3
+const maxLinkedFares = 8
+const maxComparedFares = 15
 
 const textField = z.string().trim().min(1).max(180)
 const priceFields = {
@@ -32,9 +34,10 @@ const fareSchema = z.object({
   stops: z.int().min(0).max(8),
   layoverMinutes: z.int().min(0).max(2880).nullable(),
 })
-const faresSchema = z.object({ fares: z.array(fareSchema).max(MAX_FARES) })
+const faresSchema = z.object({ fares: z.array(fareSchema).max(maxSourceFares) })
+const linkedFaresSchema = z.object({ fares: z.array(fareSchema).max(maxLinkedFares) })
 const extrasSchema = z.object({
-  charges: z.array(z.object({ ...priceFields, optionId: textField })).max(MAX_FARES),
+  charges: z.array(z.object({ ...priceFields, optionId: textField })).max(maxLinkedFares),
 })
 const imageSchema = z.object({ type: z.enum(['url', 'base64']), source: z.string(), media_type: z.enum(['image/png', 'image/jpeg', 'image/webp']) })
 const observationSchema = z.object({
@@ -285,8 +288,9 @@ async function searchWebsite(request: FlightRequest, source: FlightSource, dates
     : 'Use the public flight search to find matching flights for the provided data. Check the route, cabin and travellers. The dates array gives acceptable departure and return pairs, with the preferred pair first. Use the preferred date and other listed pairs if the site makes it quick to do so. Display GBP; omit prices if the site cannot display that currency.'
   activity(emit, scout, `Opening ${source.label}.`)
   const { answer, observations } = await runAgent({
-    key, agent: scout, source, start: startUrl(request, source), schema: faresSchema, maxSeconds: linked ? 75 : 36, signal, emit,
-    task: `${instructions} Trip data: ${trip}. Return up to three distinct priced offers. For comparison sites, include the listed travel seller when its price is visible in the flight results. Quote one continuous excerpt with the exact airline, outbound local times and displayed price for the same offer, and the seller when present. Use the full trip price for all requested travellers including mandatory fees. Exclude per-leg prices for a return, optional charges, member-only prices, self-transfer and hidden-city fares. Use the number of stops on the direction with the most stops and the longest single layover if known. Return as soon as you have matching offers.`,
+    key, agent: scout, source, start: startUrl(request, source), schema: linked ? linkedFaresSchema : faresSchema,
+    maxSeconds: linked ? 75 : 36, signal, emit,
+    task: `${instructions} Trip data: ${trip}. Return up to ${linked ? maxLinkedFares : maxSourceFares} distinct priced offers, cheapest first. For comparison sites, include the listed travel seller when its price is visible in the flight results. Quote one continuous excerpt with the exact airline, outbound local times and displayed price for the same offer, and the seller when present. Use the full trip price for all requested travellers including mandatory fees. Exclude per-leg prices for a return, optional charges, member-only prices, self-transfer and hidden-city fares. Use the number of stops on the direction with the most stops and the longest single layover if known. Return as soon as you have matching offers.`,
   })
   if (signal.aborted) return
 
@@ -308,6 +312,7 @@ async function searchWebsite(request: FlightRequest, source: FlightSource, dates
       id, airline: fare.airline, departureTime: fare.departureTime, arrivalTime: fare.arrivalTime,
       duration: fare.duration, currency: fare.currency ?? 'GBP',
       sourceName: seller ? `${source.label} · ${seller}` : source.label, sourceUrl: evidence.sourceUrl,
+      sourceAgentId: scout.id,
       origin: fare.origin, destination: fare.destination, departureDate: fare.departureDate, returnDate: fare.returnDate || undefined,
       stops: fare.stops, layoverMinutes: fare.layoverMinutes ?? undefined,
       agentNote: 'Observed trip fare. Separate charges are shown when their prices can be verified.',
@@ -317,7 +322,7 @@ async function searchWebsite(request: FlightRequest, source: FlightSource, dates
     }
     found.push({ option, fare, evidence })
     emit({ type: 'option', option })
-    emit({ type: 'expense', optionId: id, expense })
+    emit({ type: 'expense', optionId: id, expense, agentId: scout.id })
     activity(emit, scout, `${fare.airline} · displayed fare ${formatFlightMoney(fare.amountMinor, option.currency)}`)
   }
 
@@ -364,7 +369,7 @@ async function searchWebsite(request: FlightRequest, source: FlightSource, dates
         const capture = await readEvidence(charge, observation, `Optional ${label.toLowerCase()} price shown on Google Flights.`)
         option.evidence = { ...option.evidence, [agent.id]: capture }
         emit({ type: 'option', option })
-        emit({ type: 'expense', optionId: option.id, expense })
+        emit({ type: 'expense', optionId: option.id, expense, agentId: agent.id })
         activity(emit, agent, `${option.airline} · ${label} ${formatFlightMoney(charge.amountMinor)}`)
         recorded.add(charge.optionId)
       }
@@ -381,7 +386,7 @@ async function searchProvider(request: FlightRequest, dates: ReturnType<typeof f
   activity(emit, source, `Checking ${dates.length} ${dates.length === 1 ? 'date' : 'dates'} on Skiplagged.`)
   const results = await Promise.all(dates.map(async (date) => {
     const options = await findProviderFares({ ...request, ...date }, signal).catch(() => [])
-    return options.map((option) => ({ ...option, id: `${option.id}-${date.departure}`,
+    return options.map((option) => ({ ...option, id: `${option.id}-${date.departure}`, sourceAgentId: source.id,
       departureDate: date.departure, returnDate: date.returnDate || undefined }))
   }))
   const options = results.flat()
@@ -399,7 +404,7 @@ function lowestFares(options: readonly FlightOption[]) {
     if (seen.has(identity)) return false
     seen.add(identity)
     return true
-  }).slice(0, MAX_FARES)
+  }).slice(0, maxComparedFares)
 }
 
 export async function searchLiveFlights(request: FlightRequest, key: string | undefined, emit: Emit, signal: AbortSignal) {
@@ -419,7 +424,7 @@ export async function searchLiveFlights(request: FlightRequest, key: string | un
     const publish = () => {
       if (signal.aborted) return
       const next = lowestFares([...options.values()])
-      if (!next.length || next.every((option, index) => option === shortlist[index])) return
+      if (!next.length || (next.length === shortlist.length && next.every((option, index) => option === shortlist[index]))) return
       shortlist = next
       emit({ type: 'shortlist', options: shortlist })
     }
@@ -439,7 +444,7 @@ export async function searchLiveFlights(request: FlightRequest, key: string | un
       }
     }
     if (key) {
-      const sources = flightSources(request.origin)
+      const sources = flightSources(request.origin, request.destination)
       // shortcut: Limit active guest browsers per leg; use a provider-wide queue for higher traffic.
       const groups = [sources.filter((_, i) => i % 3 === 0), sources.filter((_, i) => i % 3 === 1),
         sources.filter((_, i) => i % 3 === 2)]

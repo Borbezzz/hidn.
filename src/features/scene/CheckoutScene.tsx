@@ -15,6 +15,15 @@ const settleDuration = 0.1
 const turnDuration = 0.4
 const isometricPitch = Math.atan(1 / Math.sqrt(2))
 const motionQuery = '(prefers-reduced-motion: reduce)'
+type ScenePresentation = {
+  color: (expense: Expense) => string
+  treemap: (layers: SceneLayer[], span: number) => ReactNode
+  label: (expense: Expense) => string
+}
+
+function sceneSpan(layers: SceneLayer[], flight: boolean) {
+  return Math.max(flight ? 2.35 : 1.7, 1.18 + (layers.at(-1)?.stack.y ?? 0))
+}
 const SlabGeometry = extend(RoundedBoxGeometry)
 const rimVertices = new Float32Array([
   -.52, 0, -.52, .52, 0, -.52,
@@ -110,12 +119,14 @@ function CheckoutObject({
   onDragChange,
   tray,
   reducedMotion,
+  presentation,
 }: Omit<CheckoutSceneProps, 'expenses'> & {
   layers: SceneLayer[]
   onUnavailable: () => void
   onDragChange: (dragging: boolean, overTray: boolean) => void
   tray: RefObject<HTMLDivElement | null>
   reducedMotion: boolean
+  presentation?: ScenePresentation
 }) {
   const { gl, invalidate } = useThree()
   const meshes = useRef(new Map<string, Mesh>())
@@ -246,7 +257,7 @@ function CheckoutObject({
     const firstFrame = elapsed.current === null
     const previous = MathUtils.clamp(elapsed.current ?? goal, 0, end)
     const deltaTime = Math.min(delta, 0.05)
-    const motionStep = reducedMotion ? end : deltaTime
+    const motionStep = reducedMotion ? end : deltaTime * (presentation ? 0.58 : 1)
     const time = Math.abs(goal - previous) <= motionStep
       ? goal
       : previous + Math.sign(goal - previous) * motionStep
@@ -261,7 +272,7 @@ function CheckoutObject({
     camera.position.set(4 * Math.cos(pitch) * Math.sin(yaw), targetY + 4 * Math.sin(pitch), 4 * Math.cos(pitch) * Math.cos(yaw))
     camera.up.set(-Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch), -Math.sin(pitch) * Math.cos(yaw))
     camera.lookAt(0, targetY, 0)
-    camera.zoom = Math.min(size.width, size.height) / Math.max(1.7, 1.18 + stackHeight)
+    camera.zoom = Math.min(size.width, size.height) / sceneSpan(layers, Boolean(presentation))
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
 
@@ -336,10 +347,10 @@ function CheckoutObject({
           onPointerMove={(event) => moveDrag(event, expense.id)}
           onPointerUp={(event) => finishDrag(event, expense.id)}
         >
-          <SlabGeometry args={[1, 1, 1, 2, 0.026]} attach="geometry" />
+          {presentation ? <boxGeometry args={[1, 1, 1]} /> : <SlabGeometry args={[1, 1, 1, 2, 0.026]} attach="geometry" />}
           <meshPhysicalMaterial
-            color={colorOf(expense)}
-            emissive={colorOf(expense)}
+            color={presentation ? presentation.color(expense) : colorOf(expense)}
+            emissive={presentation ? presentation.color(expense) : colorOf(expense)}
             emissiveIntensity={selectedId === expense.id ? 0.10 : 0}
             roughness={0.28}
             clearcoat={0.8}
@@ -363,7 +374,8 @@ export function CheckoutScene({
   onSelect,
   onRemove,
   onViewSettled,
-}: CheckoutSceneProps) {
+  presentation,
+}: CheckoutSceneProps & { presentation?: ScenePresentation }) {
   const reducedMotion = useSyncExternalStore(subscribeToMotion, () => window.matchMedia(motionQuery).matches, () => false)
   const layers = useMemo(() => getSceneLayout(expenses, removeIds), [expenses, removeIds])
   const tray = useRef<HTMLDivElement>(null)
@@ -390,7 +402,7 @@ export function CheckoutScene({
   const empty = !layers.some(({ tile }) => tile)
 
   return (
-    <section className={styles.scene} aria-label="Checkout layers">
+    <section className={styles.scene} aria-label={presentation ? 'Fare breakdown layers' : 'Checkout layers'} data-flight={Boolean(presentation)}>
       <div className={styles.viewport} aria-hidden="true">
         {unavailable ? (
           <p className={styles.note}>3D view is unavailable. Use the layers below.</p>
@@ -417,12 +429,15 @@ export function CheckoutScene({
                   onDragChange={handleDragChange}
                   tray={tray}
                   reducedMotion={reducedMotion}
+                  presentation={presentation}
                 />
               </Canvas>
             </SceneBoundary>
           </div>
         )}
         {empty && !unavailable && <p className={styles.note}>No positive charges to show.</p>}
+        {presentation && view === 'treemap' && settledView === 'treemap'
+          && presentation.treemap(layers, sceneSpan(layers, true))}
         {showTray && (
           <div className={styles.tray} data-state={dragState} ref={tray}>
             {dragState === 'over' ? 'Release to remove' : 'Drop optional layer to remove'}
@@ -430,7 +445,7 @@ export function CheckoutScene({
         )}
       </div>
       {unavailable && <span className={styles.srOnly} role="status">3D view is unavailable. Use the checkout layer controls.</span>}
-      <ul className={styles.layers} aria-label="Select a checkout layer">
+      <ul className={styles.layers} aria-label={presentation ? 'Select a fare charge' : 'Select a checkout layer'}>
         {expenses.map((expense) => {
           const removed = removeIds.includes(expense.id)
           const status = statusOf(expense, removed)
@@ -447,12 +462,12 @@ export function CheckoutScene({
                 }}
                 onClick={() => onSelect(expense.id)}
               >
-                <span className={styles.swatch} style={{ backgroundColor: colorOf(expense) }} />
+                <span className={styles.swatch} style={{ backgroundColor: presentation ? presentation.color(expense) : colorOf(expense) }} />
                 <span className={styles.label}>{expense.label}</span>
                 <span className={styles.status}>
                   {status === 'Required' && <span className={styles.lock} aria-hidden="true" />}
                   {status === 'Optional' && <span className={styles.handle} aria-hidden="true" />}
-                  {status}
+                  {presentation && !removed ? presentation.label(expense) : status}
                 </span>
               </button>
             </li>

@@ -4,7 +4,8 @@ import type { AgentUpdate, CartRead } from '../contracts.ts'
 import { createHCheckoutAgent } from './index.ts'
 import { formatMoney } from './money.ts'
 
-const sandboxUrl = process.env.SANDBOX_URL ?? 'http://localhost:3000/sandbox'
+const sandboxUrl = process.env.SANDBOX_URL
+if (!sandboxUrl) throw new Error('Set SANDBOX_URL to an external checkout sandbox.')
 const agent = createHCheckoutAgent({ sandboxUrl })
 
 function total(cart: CartRead) {

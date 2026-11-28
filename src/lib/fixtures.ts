@@ -35,13 +35,13 @@ function readCart(
 
 const baseline = readCart(baselineLines, 'observe', baselineAt)
 const events: ProgressEvent[] = [
-  { seq: 1, at: '2026-11-28T09:59:58Z', type: 'cart_opened', message: 'Opened the demo cart' },
+  { seq: 1, at: '2026-11-28T09:59:58Z', type: 'cart_opened', message: 'Opened the sample cart' },
   { seq: 2, at: baselineAt, type: 'summary_read', message: 'Read the £140.00 order summary', evidenceIds: ['observe-total'] },
 ]
 
 const ready = sessionEnvelopeSchema.parse({
   session: {
-    id: 'demo-checkout', revision: 1, source: 'replay', merchant: 'Demo Shop', stage: 'ready',
+    id: 'demo-checkout', revision: 1, source: 'replay', merchant: 'Sample checkout', stage: 'ready',
     baseline: baseline.snapshot, approved: null, result: null, evidence: baseline.evidence, error: null,
   },
   events,

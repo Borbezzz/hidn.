@@ -26,15 +26,13 @@ function errorsByLeg(requests: FlightRequest[], today: string) {
   })
 }
 
-export function FlightIntake({ initialItinerary, initialMode, onSearch }: {
+export function FlightIntake({ initialItinerary, onSearch }: {
   initialItinerary: FlightItinerary | null
-  initialMode: FlightSearchMode
   onSearch: (itinerary: FlightItinerary, mode: FlightSearchMode) => void
 }) {
-  const [prompt, setPrompt] = useState(initialItinerary?.prompt ?? '')
+  const [prompt, setPrompt] = useState(initialItinerary?.prompt ?? sampleFlightItinerary.prompt)
   const [reviewedPrompt, setReviewedPrompt] = useState(prompt)
   const [requests, setRequests] = useState(initialItinerary?.requests ?? [])
-  const [demo, setDemo] = useState(initialMode === 'demo')
   const [editingLeg, setEditingLeg] = useState<number | null>(null)
   const [manualFields, setManualFields] = useState<RouteKey[][]>([])
   const [showPreferences, setShowPreferences] = useState(false)
@@ -45,7 +43,8 @@ export function FlightIntake({ initialItinerary, initialMode, onSearch }: {
   const promptChanged = reviewing && prompt !== reviewedPrompt
   const first = requests[0]
   const today = localDate()
-  const replay = demo && requests.length === sampleFlightItinerary.requests.length && requests.every((request, index) => {
+  const replay = reviewedPrompt.trim() === sampleFlightItinerary.prompt
+    && requests.length === sampleFlightItinerary.requests.length && requests.every((request, index) => {
     const sample = sampleFlightItinerary.requests[index]
     return request.origin.trim() === sample.origin && request.destination.trim() === sample.destination
       && request.departure === sample.departure && request.trip === sample.trip && !request.flexDays
@@ -70,16 +69,16 @@ export function FlightIntake({ initialItinerary, initialMode, onSearch }: {
     if (reviewing) focusDetails()
   }, [reviewing])
 
-  function review(text: string, source: 'prompt' | 'manual' | 'demo') {
-    const next = source === 'demo' ? sampleFlightItinerary.requests : text.trim() ? readFlightItinerary(text, today) : [emptyFlightRequest]
+  function review(text: string) {
+    const sample = text.trim() === sampleFlightItinerary.prompt
+    const next = sample ? sampleFlightItinerary.requests : text.trim() ? readFlightItinerary(text, today) : [emptyFlightRequest]
     setPrompt(text)
     setReviewedPrompt(text)
     setRequests(next)
-    setManualFields(source === 'demo' ? [] : errorsByLeg(next, today).map((error) => routeKeys.filter((key) => error[key])))
-    setDemo(source === 'demo')
+    setManualFields(sample ? [] : errorsByLeg(next, today).map((error) => routeKeys.filter((key) => error[key])))
     setEditingLeg(null)
     setShowPreferences(false)
-    setAttempted(source === 'prompt')
+    setAttempted(Boolean(text.trim()) && !sample)
     if (reviewing) requestAnimationFrame(focusDetails)
   }
 
@@ -104,7 +103,7 @@ export function FlightIntake({ initialItinerary, initialMode, onSearch }: {
   function confirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (promptChanged) {
-      review(prompt, 'prompt')
+      review(prompt)
       return
     }
     setAttempted(true)
@@ -141,31 +140,20 @@ export function FlightIntake({ initialItinerary, initialMode, onSearch }: {
     <section className={styles.intake} aria-labelledby="flight-intake-heading" data-review={reviewing || undefined}>
       <div className={styles.composer}>
         <h1 id="flight-intake-heading">Where are you flying?</h1>
-        {!reviewing && (
-          <button type="button" className={styles.example} onClick={() => review(sampleFlightItinerary.prompt, 'demo')}>
-            <strong>Try the demo</strong>
-            <span>London → San Francisco → Sydney · One week in San Francisco</span>
-          </button>
-        )}
         <form className={styles.prompt} onSubmit={(event) => {
           event.preventDefault()
-          review(prompt, 'prompt')
+          review(prompt)
         }}>
           <label className={styles.srOnly} htmlFor="flight-prompt">Describe your flight</label>
           <textarea id="flight-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)}
-            rows={reviewing ? 2 : 1} placeholder="Describe your flights or paste a flight link" autoComplete="off"
+            rows={3} placeholder="Describe your flights or paste a flight link" autoComplete="off"
             onKeyDown={(event) => {
               if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
               event.preventDefault()
               event.currentTarget.form?.requestSubmit()
             }} />
-          <button type="submit" className={styles.primary}>Review trip <span aria-hidden="true">↗</span></button>
+          {!reviewing && <button type="submit" className={styles.primary}>Review trip <span aria-hidden="true">↗</span></button>}
         </form>
-        {!reviewing && (
-          <div className={styles.alternatives}>
-            <button type="button" onClick={() => review(prompt, 'manual')}>Enter trip details</button>
-          </div>
-        )}
       </div>
 
       {reviewing && (
@@ -352,8 +340,8 @@ export function FlightIntake({ initialItinerary, initialMode, onSearch }: {
             </div>
           )}
           <div className={styles.confirm}>
-            <button type="submit" className={styles.primary}>{promptChanged ? 'Review updated trip' : replay ? 'Run demo' : requests.length === 1 && first.flightUrl
-              ? 'Read linked fares' : 'Search live fares'} <span aria-hidden="true">→</span></button>
+            <button type="submit" className={styles.primary}>{promptChanged ? 'Review updated trip' : requests.length === 1 && first.flightUrl
+              ? 'Read linked fares' : 'Search fares'} <span aria-hidden="true">→</span></button>
           </div>
         </form>
       )}

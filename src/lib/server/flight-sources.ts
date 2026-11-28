@@ -29,7 +29,22 @@ const regionalSources = {
   ],
 }
 
-export function flightSources(origin: string) {
+const london = /^(?:london|lhr|lon)(?:\b|$)/i
+const sanFrancisco = /^(?:san francisco|sfo)(?:\b|$)/i
+const sydney = /^(?:sydney|syd)(?:\b|$)/i
+const united = source('united', 'United', 'https://www.united.com/en-us/flights-from-san-francisco-to-sydney')
+const directSources = [
+  { origin: london, destination: sanFrancisco, entries: [
+    source('british-airways', 'British Airways', 'https://www.britishairways.com/content/flights/usa/california/san-francisco'),
+    source('virgin-atlantic', 'Virgin Atlantic', 'https://flights.virginatlantic.com/en/flights-from-london-to-san-francisco'),
+    { ...united, url: 'https://www.united.com/en-us/flights-from-london-to-san-francisco' },
+  ] },
+  { origin: sanFrancisco, destination: sydney, entries: [united,
+    source('qantas', 'Qantas', 'https://www.qantas.com/en-us/book/flight-deals/from-san-francisco-to-sydney'),
+  ] },
+]
+
+export function flightSources(origin: string, destination = '') {
   // shortcut: Market selection recognises common departure airports and cities; expand via an airport directory when coverage matters.
   const market = /\b(london|manchester|edinburgh|birmingham|bristol|glasgow|belfast|lon|lhr|lgw|ltn|stn|lcy|man|edi|bhx|brs|gla|bfs|uk)\b/i.test(origin) ? 'uk'
     : /\b(san francisco|new york|los angeles|chicago|seattle|boston|miami|sfo|jfk|lga|ewr|lax|ord|sea|bos|mia|us|usa)\b/i.test(origin) ? 'us'
@@ -44,7 +59,9 @@ export function flightSources(origin: string) {
     expedia: 'https://www.expedia.com.au/Flights',
   } : {}
   const localUrls: Record<string, string | undefined> = urls
-  return [...globalSources.map((entry) => ({ ...entry, url: localUrls[entry.id] ?? entry.url })), ...regionalSources[market]]
+  const [google, ...general] = globalSources.map((entry) => ({ ...entry, url: localUrls[entry.id] ?? entry.url }))
+  const carriers = directSources.find((route) => route.origin.test(origin) && route.destination.test(destination))?.entries ?? []
+  return [google, ...carriers, ...general.slice(0, general.length - carriers.length), ...regionalSources[market]]
 }
 
 const blockedAddresses = new BlockList()

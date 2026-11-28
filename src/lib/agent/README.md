@@ -21,8 +21,7 @@ purchase control. The sandbox has no payment step.
 | --- | --- | --- |
 | `HAI_API_KEY` | Yes | H Company API key. Keep it server-side. |
 | `HAI_API_BASE_URL` | No | Defaults to `https://agp.eu.hcompany.ai/api/v2`. |
-| `SANDBOX_URL` | For the sandbox demo | Public URL of the sandbox. A bare origin gets `/sandbox` appended. H's cloud browser cannot reach `localhost`. |
-| `VERCEL_URL` | No | Used as `https://$VERCEL_URL/sandbox` when `SANDBOX_URL` is unset. |
+| `SANDBOX_URL` | For external sandbox runs | Public HTTPS URL of an external checkout sandbox. A bare origin gets `/sandbox` appended. |
 
 `isHConfigured()` reports whether `HAI_API_KEY` is present.
 
@@ -34,9 +33,7 @@ baseline before delivering the removal to the browser.
 
 ## Try it directly
 
-1. Start the app: `npm run dev`.
-2. Expose the sandbox publicly, for example with a tunnel, and set `SANDBOX_URL`.
-3. Run:
+Set `SANDBOX_URL` to an external checkout sandbox that implements the cart and read-only URLs expected by the adapter. Then run:
 
 ```bash
 HAI_API_KEY=... SANDBOX_URL=https://your-tunnel.example node src/lib/agent/exercise-sandbox.ts
@@ -45,13 +42,6 @@ HAI_API_KEY=... SANDBOX_URL=https://your-tunnel.example node src/lib/agent/exerc
 The script prints the observed total, the applied change, and the fresh verified total.
 It expects the sandbox fixture to start at £140.00 and read £128.00 after the £12.00
 protection cover is removed. It also prints the redacted evidence excerpts.
-
-The sandbox remove and restore controls are native HTML form posts. They work without
-client JavaScript, so the H browser can change the cart even when hydration is blocked
-by a tunnel or a dev-server origin rule.
-
-A live run against the sandbox on 2026-11-28 read £140.00, removed only the
-`cover` line, and returned a fresh £128.00 read with `Protection cover` absent.
 
 ## Tests
 

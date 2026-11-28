@@ -14,7 +14,7 @@ export type HCheckoutAgentOptions = {
   apiKey?: string
   baseUrl?: string
   fetch?: typeof fetch
-  /** Public sandbox URL. Falls back to SANDBOX_URL, then VERCEL_URL + /sandbox. */
+  /** Public sandbox URL. Falls back to SANDBOX_URL. */
   sandboxUrl?: string
   timeoutMs?: number
   idleTimeoutS?: number
@@ -34,7 +34,6 @@ export function isHConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
 
 function sandboxBase(explicit?: string): string {
   const raw = explicit?.trim() || process.env.SANDBOX_URL?.trim()
-    || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}/sandbox` : '')
   if (!raw) return ''
   return /\/sandbox(?:[?#].*)?$/.test(raw) ? raw : `${raw.replace(/\/+$/, '')}/sandbox`
 }

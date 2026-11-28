@@ -12,6 +12,9 @@
   background: var(--hidn-canvas, #101216);
 }
 
+.scene[data-flight='true'] :is(.viewport, .layers) { background: transparent; }
+.scene[data-flight='true'] .layers { padding-inline: 0; border-top: 0; }
+
 .render {
   min-height: 0;
 }
