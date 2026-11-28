@@ -145,13 +145,15 @@ export function FlightIntake({ initialItinerary, onSearch }: {
           review(prompt)
         }}>
           <label className={styles.srOnly} htmlFor="flight-prompt">Describe your flight</label>
-          <textarea id="flight-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)}
-            rows={3} placeholder="Describe your flights or paste a flight link" autoComplete="off"
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
-              event.preventDefault()
-              event.currentTarget.form?.requestSubmit()
-            }} />
+          <div className={styles.promptField} data-value={prompt}>
+            <textarea id="flight-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)}
+              rows={1} placeholder="Describe your flights or paste a flight link" autoComplete="off"
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+                event.preventDefault()
+                event.currentTarget.form?.requestSubmit()
+              }} />
+          </div>
           {!reviewing && <button type="submit" className={styles.primary}>Review trip <span aria-hidden="true">↗</span></button>}
         </form>
       </div>

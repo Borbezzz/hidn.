@@ -35,7 +35,6 @@
   font-size: clamp(2.35rem, 6vw, 3.75rem);
 }
 
-.prompt,
 .details {
   background: var(--flight-glass, linear-gradient(135deg, #2a2440c9, #171423ba 68%));
   box-shadow: 0 .75rem 2.25rem #08061233;
@@ -43,17 +42,50 @@
 }
 
 .prompt {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: end;
   gap: .45rem;
-  padding: .45rem;
-  border-radius: 1.1rem;
+  padding: .5rem;
+  border-radius: 1.5rem;
+  box-shadow: 0 .55rem 2rem #08061245;
+}
+
+.prompt::before,
+.prompt::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  content: '';
+}
+
+.prompt::before {
+  background: linear-gradient(135deg, #221c3680, #0c0b1880 65%, #16152a61);
+  backdrop-filter: blur(5px) saturate(1.18);
+}
+
+.prompt::after {
+  padding: .29rem;
+  background: linear-gradient(154deg, #eff6ff25, transparent 27% 73%, #bccdff17);
+  box-shadow: inset 0 1px 1px #e6eeff60, inset 0 -1px 1px #ced6ff2b;
+  backdrop-filter: blur(1px) saturate(1.45);
+  backdrop-filter: url(#flight-glass-refraction) blur(1px) saturate(1.45);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
 
 [data-review] .prompt { grid-template-columns: minmax(0, 1fr); }
 
-.prompt textarea {
+.promptField,
+.prompt > .primary { position: relative; z-index: 1; }
+
+.promptField { display: grid; min-width: 0; }
+
+.prompt textarea,
+.promptField::after {
+  grid-area: 1 / 1;
+  width: 100%;
   min-width: 0;
   min-height: 3rem;
   padding: .75rem .85rem;
@@ -64,18 +96,35 @@
   font: inherit;
   font-size: 1rem;
   line-height: 1.45;
-  resize: vertical;
+  overflow-wrap: anywhere;
 }
 
-.prompt textarea:focus,
+.prompt textarea {
+  field-sizing: content;
+  resize: none;
+  overflow: hidden;
+}
+
+@supports not (field-sizing: content) {
+  .promptField::after {
+    content: attr(data-value) ' ';
+    white-space: pre-wrap;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
 .fields :is(input, select):focus {
   outline: none;
   box-shadow: inset 0 -2px var(--intake-focus);
 }
 
 .prompt textarea:focus {
-  background: #e5dff008;
-  box-shadow: inset 0 -1px #e5dff099;
+  outline: none;
+}
+
+.prompt textarea:focus-visible {
+  box-shadow: inset 0 -1px #e5dff075;
 }
 
 .prompt textarea::placeholder,
@@ -104,6 +153,12 @@
 
 .primary:hover { filter: brightness(1.08); }
 .primary:active { scale: .98; }
+
+.prompt > .primary {
+  border-radius: 1.05rem;
+  background: linear-gradient(155deg, #eae4ffe8, #cbbcf6cf);
+  box-shadow: inset 0 1px 1px #fffaf5, inset 0 -1px 1px #fff5, 0 .18rem .7rem #0a061b45;
+}
 
 .linkButton {
   min-height: 44px;
@@ -306,11 +361,14 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .prompt,
+  .prompt::before,
   .details {
     background: #201a2d;
     backdrop-filter: none;
   }
+
+  .prompt::after { backdrop-filter: none; }
+  .prompt > .primary { background: #ddd2f7; }
 }
 
 @media (max-width: 40rem) {
@@ -320,7 +378,6 @@
 
 @media (max-width: 31rem) {
   .prompt { grid-template-columns: minmax(0, 1fr); }
-  .prompt textarea { min-height: 7.75rem; }
   .progress li { flex-direction: column; gap: .2rem; }
 }
 
