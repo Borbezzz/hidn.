@@ -140,7 +140,7 @@ export function FlightIntake({ initialItinerary, onSearch }: {
     <section className={styles.intake} aria-labelledby="flight-intake-heading" data-review={reviewing || undefined}>
       <div className={styles.composer}>
         <h1 id="flight-intake-heading">Where are you flying?</h1>
-        <form className={styles.prompt} onSubmit={(event) => {
+        <form className={`${styles.prompt} flight-glass-panel`} onSubmit={(event) => {
           event.preventDefault()
           review(prompt)
         }}>
@@ -159,7 +159,7 @@ export function FlightIntake({ initialItinerary, onSearch }: {
       </div>
 
       {reviewing && (
-        <form className={styles.details} onSubmit={confirm} ref={details} aria-labelledby="flight-details-heading" noValidate>
+        <form className={`${styles.details} flight-glass-panel`} onSubmit={confirm} ref={details} aria-labelledby="flight-details-heading" noValidate>
           <ol className={styles.progress} aria-label="Trip search progress">
             <li data-state={stepState(routeReady)}>Route <span>{routeReady ? 'Ready' : 'Cities'}</span></li>
             <li data-state={stepState(datesReady)}>Dates <span>{datesReady ? 'Ready' : 'Travel days'}</span></li>

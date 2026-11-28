@@ -31,7 +31,7 @@ const tileHeight = 0.026
 
 type TreemapDatum = { id: string; amountMinor: number; children?: TreemapDatum[] }
 
-export function getSceneLayout(expenses: readonly Expense[], removeIds: readonly string[]): SceneLayer[] {
+export function getSceneLayout(expenses: readonly Expense[], removeIds: readonly string[], proportional = false): SceneLayer[] {
   const ordered = expenses.filter(({ amountMinor }) => amountMinor > 0).sort((a, b) => {
     const byCategory = categoryRank[a.kind] - categoryRank[b.kind]
     if (byCategory) return byCategory
@@ -60,10 +60,15 @@ export function getSceneLayout(expenses: readonly Expense[], removeIds: readonly
     }
   }
 
-  return ordered.map((expense, rank) => ({
-    expense,
-    rank,
-    stack: { x: 0, y: 0.14 + rank * 0.18, z: 0, width: 1, height: 0.07, depth: 1 },
-    tile: tiles.get(expense.id) ?? null,
-  }))
+  const total = retained.reduce((sum, expense) => sum + expense.amountMinor, 0)
+  let bottom = 0.06
+  return ordered.map((expense, rank) => {
+    const height = proportional && total ? expense.amountMinor / total * 1.2 : 0.07
+    const y = proportional ? bottom + height / 2 : 0.14 + rank * 0.18
+    if (proportional && !removed.has(expense.id)) bottom += height
+    return {
+      expense, rank, stack: { x: 0, y, z: 0, width: 1, height, depth: 1 },
+      tile: tiles.get(expense.id) ?? null,
+    }
+  })
 }

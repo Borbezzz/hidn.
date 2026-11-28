@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { flightLayerKey, flightTotal, rankFlightOptions, rememberComparedFare } from './flight-comparison.ts'
 import { flightOptions, sampleFlightOptions } from './flight-data.ts'
+import { flightStackFrame, flightStackScale, layoutFlightStack } from './flight-stack.ts'
 
 test('compares equivalent layers and keeps checked baggage distinct', () => {
   const bag = flightOptions[0].expenses[2]
@@ -40,4 +41,19 @@ test('both demo legs keep the cabin bag and two suitcases after removing the ext
     [[75000, 60700], [68900, 60300], [70100, 58700]],
     [[86300, 70400], [79900, 70000], [81000, 67900]],
   ])
+})
+
+test('fare stacks share a price scale and reserve separate slots for thin charges', () => {
+  const [aster, daylight] = sampleFlightOptions[0]
+  const frame = flightStackFrame(aster.expenses.length)
+  const scale = flightStackScale(sampleFlightOptions[0], aster)
+  const first = layoutFlightStack(aster.expenses, scale, frame)
+  const second = layoutFlightStack(daylight.expenses, scale, frame)
+  assert.ok(Math.abs(first.height / second.height - flightTotal(aster.expenses) / flightTotal(daylight.expenses)) < 1e-9)
+  const removed = layoutFlightStack(aster.expenses.filter(({ id }) => id !== 'seat'), scale, frame)
+  assert.ok(Math.abs(first.height - removed.height - first.layers.find(({ expense }) => expense.id === 'seat')!.height) < 1e-9)
+  const callouts = first.layers.flatMap(({ callout }) => callout === null ? [] : [callout])
+  assert.ok(callouts.length > 1)
+  assert.ok(callouts.every((position, index) => position >= 22 && position <= frame - 22
+    && (index === 0 || position - callouts[index - 1] >= 44)))
 })

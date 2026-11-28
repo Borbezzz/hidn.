@@ -15,6 +15,7 @@
 .scene[data-flight='true'] :is(.viewport, .layers) { background: transparent; }
 .scene[data-flight='true'] .viewport { height: clamp(20rem, 42svh, 25rem); }
 .scene[data-flight='true'] .layers { padding-inline: 0; border-top: 0; }
+.viewport[data-flat='true'] :is(.render, .note) { opacity: 0; pointer-events: none; }
 
 .render {
   min-height: 0;

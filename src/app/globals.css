@@ -30,6 +30,7 @@ button, input, select, textarea {
   --hidn-lavender: #c5b8ff;
   --hidn-glass: linear-gradient(145deg, #30283bb3, #191321b8 64%, #101019c7);
   --hidn-glass-shadow: inset 0 1px #fff2, inset 0 -1px #0004, 0 12px 32px #06030c32;
+  --flight-control-glass: linear-gradient(153deg, #e6ddff30, #8272b71a 65%, #ad9af426);
   --hidn-glow-position: 77% 64%;
   position: relative;
   isolation: isolate;
@@ -39,6 +40,38 @@ button, input, select, textarea {
   background: radial-gradient(ellipse at var(--hidn-glow-position), #251d3e, transparent 58%), var(--hidn-night);
 }
 
+.flight-glass-panel {
+  position: relative;
+  isolation: isolate;
+  box-shadow: 0 .55rem 2rem #08061245;
+}
+
+.flight-glass-panel::before,
+.flight-glass-panel::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  content: '';
+}
+
+.flight-glass-panel::before {
+  background: var(--flight-surface-tint, linear-gradient(135deg, #221c3680, #0c0b1880 65%, #16152a61));
+  backdrop-filter: blur(5px) saturate(1.18);
+}
+
+.flight-glass-panel::after {
+  padding: .29rem;
+  background: linear-gradient(154deg, #eff6ff25, transparent 27% 73%, #bccdff17);
+  box-shadow: inset 0 1px 1px #e6eeff60, inset 0 -1px 1px #ced6ff2b;
+  backdrop-filter: blur(1px) saturate(1.45);
+  backdrop-filter: url(#flight-glass-refraction) blur(1px) saturate(1.45);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
 @media (prefers-reduced-transparency: reduce) {
   .hidn-shell { --hidn-glass: #211b2d; }
+  .flight-glass-panel::before { background: #211b2d; }
+  .flight-glass-panel::before, .flight-glass-panel::after { backdrop-filter: none; }
 }

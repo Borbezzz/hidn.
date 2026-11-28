@@ -37,20 +37,6 @@ function captureFor(fare: FlightOption, expense: Expense, demo: boolean) {
   return demo && !evidence ? `/flight-evidence/${fare.id}.webp` : imageSource(evidence?.imageUrl)
 }
 
-export function FlightCapture({ fare, expense, mode, className }: {
-  fare: FlightOption
-  expense: Expense
-  mode: FlightSearchMode
-  className: string
-}) {
-  const capture = captureFor(fare, expense, mode === 'demo' && !fare.capturedFare)
-  const [failedImage, setFailedImage] = useState<string>()
-  return capture && capture !== failedImage && (
-    <Image className={className} src={capture} alt="" width={captureWidth} height={captureHeight}
-      loading="eager" unoptimized referrerPolicy="no-referrer" onError={() => setFailedImage(capture)} />
-  )
-}
-
 export function FlightEvidence({ fare, expense, mode }: { fare: FlightOption; expense: Expense; mode: FlightSearchMode }) {
   const [failedImage, setFailedImage] = useState<string>()
   const viewer = useRef<HTMLDialogElement>(null)
@@ -121,7 +107,7 @@ export function FlightEvidence({ fare, expense, mode }: { fare: FlightOption; ex
         <time className={styles.captureTime} dateTime={capturedAt.toISOString()}>Read {capturedAtFormat.format(capturedAt)} London time</time>
       )}
       {source && <a className={styles.source} href={source} target="_blank" rel="noopener noreferrer">Open source <span aria-hidden="true">↗</span></a>}
-      {image && <dialog ref={viewer} aria-label={description} className={styles.viewer}>
+      {image && <dialog ref={viewer} aria-label={description} className={`${styles.viewer} flight-glass-panel`}>
         <form method="dialog"><button type="submit">Close screenshot</button></form>
         <Image src={image} alt={description} width={captureWidth} height={captureHeight}
           unoptimized referrerPolicy="no-referrer" />

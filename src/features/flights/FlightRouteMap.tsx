@@ -26,7 +26,7 @@ export function FlightRouteMap({ legs, activeLeg, activeOptionId }: {
   const ordered = [...display.filter(({ focused }) => !focused), ...display.filter(({ focused }) => focused)]
 
   return (
-    <section className={styles.routes} aria-labelledby={title}>
+    <section className={`${styles.routes} flight-glass-panel`} aria-labelledby={title}>
       {hasMap && (
         <svg className={styles.map} viewBox="0 0 1000 430" aria-hidden="true" focusable="false">
           <image href="/flight-map/world.svg" width="1000" height="430" />

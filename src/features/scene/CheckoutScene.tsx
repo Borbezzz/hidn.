@@ -18,13 +18,10 @@ const motionQuery = '(prefers-reduced-motion: reduce)'
 const flightTreemapSpan = 1.43
 type ScenePresentation = {
   color: (expense: Expense) => string
-  treemap: (layers: SceneLayer[], span: number) => ReactNode
+  treemap: (layers: SceneLayer[]) => ReactNode
   label: (expense: Expense) => string
 }
 
-function sceneSpan(layers: SceneLayer[], flight: boolean) {
-  return Math.max(flight ? 2.35 : 1.7, 1.18 + (layers.at(-1)?.stack.y ?? 0))
-}
 const SlabGeometry = extend(RoundedBoxGeometry)
 const rimVertices = new Float32Array([
   -.52, 0, -.52, .52, 0, -.52,
@@ -144,6 +141,8 @@ function CheckoutObject({
   const cameraStart = tilesEnd + settleDuration
   const end = cameraStart + turnDuration
   const goal = view === 'stack' ? 0 : end
+  const top = (presentation ? layers.findLast(({ tile }) => tile) : layers.at(-1))?.stack
+  const stackHeight = top ? top.y + (presentation ? top.height / 2 : 0) : 0
 
   const clearDrag = useCallback((releaseCapture = true) => {
     const active = pointer.current
@@ -268,12 +267,11 @@ function CheckoutObject({
     const turn = MathUtils.smoothstep(time, cameraStart, end)
     const pitch = MathUtils.lerp(isometricPitch, Math.PI / 2, turn)
     const yaw = MathUtils.lerp(Math.PI / 4, 0, turn)
-    const stackHeight = layers.at(-1)?.stack.y ?? 0
     const targetY = stackHeight * 0.5 * (1 - turn)
     camera.position.set(4 * Math.cos(pitch) * Math.sin(yaw), targetY + 4 * Math.sin(pitch), 4 * Math.cos(pitch) * Math.cos(yaw))
     camera.up.set(-Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch), -Math.sin(pitch) * Math.cos(yaw))
     camera.lookAt(0, targetY, 0)
-    const span = sceneSpan(layers, Boolean(presentation))
+    const span = Math.max(presentation ? 2.35 : 1.7, 1.18 + stackHeight)
     camera.zoom = Math.min(size.width, size.height) / (presentation ? MathUtils.lerp(span, flightTreemapSpan, turn) : span)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
@@ -379,7 +377,8 @@ export function CheckoutScene({
   presentation,
 }: CheckoutSceneProps & { presentation?: ScenePresentation }) {
   const reducedMotion = useSyncExternalStore(subscribeToMotion, () => window.matchMedia(motionQuery).matches, () => false)
-  const layers = useMemo(() => getSceneLayout(expenses, removeIds), [expenses, removeIds])
+  const proportional = Boolean(presentation)
+  const layers = useMemo(() => getSceneLayout(expenses, removeIds, proportional), [expenses, removeIds, proportional])
   const tray = useRef<HTMLDivElement>(null)
   const layerButtons = useRef(new Map<string, HTMLButtonElement>())
   const [unavailable, setUnavailable] = useState(false)
@@ -402,10 +401,11 @@ export function CheckoutScene({
   const selected = expenses.find((expense) => expense.id === selectedId)
   const showTray = editable && !unavailable && expenses.some((expense) => isRemovable(expense) && !removeIds.includes(expense.id))
   const empty = !layers.some(({ tile }) => tile)
+  const flat = Boolean(presentation) && !empty && view === 'treemap' && settledView === 'treemap'
 
   return (
     <section className={styles.scene} aria-label={presentation ? 'Fare breakdown layers' : 'Checkout layers'} data-flight={Boolean(presentation)}>
-      <div className={styles.viewport} aria-hidden="true">
+      <div className={styles.viewport} data-flat={flat} aria-hidden="true">
         {unavailable ? (
           <p className={styles.note}>3D view is unavailable. Use the layers below.</p>
         ) : (
@@ -438,8 +438,7 @@ export function CheckoutScene({
           </div>
         )}
         {empty && !unavailable && <p className={styles.note}>No positive charges to show.</p>}
-        {presentation && view === 'treemap' && settledView === 'treemap'
-          && presentation.treemap(layers, flightTreemapSpan)}
+        {flat && presentation?.treemap(layers)}
         {showTray && (
           <div className={styles.tray} data-state={dragState} ref={tray}>
             {dragState === 'over' ? 'Release to remove' : 'Drop optional layer to remove'}

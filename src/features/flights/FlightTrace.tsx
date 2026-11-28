@@ -1,11 +1,13 @@
 'use client'
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { FlightSlab } from './FlightSlab'
 import { maxFlightComparisonTowers } from './flight-comparison'
-import { flightChargeTone, formatFlightMoney } from './flight-data'
+import { flightChargeTone, sampleFlightItinerary, sampleFlightOptions } from './flight-data'
 import type { FlightOption, FlightRequest } from './flight-data'
 import { initialFlightProgress, updateFlightProgress } from './flight-search'
 import type { FlightHandoff, FlightSearchEvent, FlightSearchMode } from './flight-search'
+import { flightStackFrame, flightStackScale, layoutFlightStack } from './flight-stack'
 import styles from './flight-trace.module.css'
 import slab from './flight-slab.module.css'
 
@@ -33,7 +35,7 @@ function AgentHandoff({ boardRef, agentId, optionId, expenseId }: FlightHandoff 
     const measure = () => {
       const frame = board.getBoundingClientRect()
       const start = agent.getBoundingClientRect()
-      const end = layer.getBoundingClientRect()
+      const end = (layer.firstElementChild ?? layer).getBoundingClientRect()
       const x = start.left + start.width / 2
       const dx = end.left + end.width / 2 - x
       const dy = end.top - start.bottom
@@ -139,6 +141,11 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
     ? dateFormat.formatRange(new Date(departure), new Date(returnDate))
     : dateFormat.format(new Date(departure)))
   const findings = options.reduce((sum, option) => sum + option.expenses.length, 0)
+  const visibleOptions = options.slice(0, maxFlightComparisonTowers)
+  const sampleLeg = mode === 'demo' ? sampleFlightItinerary.requests.findIndex(({ origin, destination }) =>
+    origin === request.origin && destination === request.destination) : -1
+  const scaleOptions = sampleFlightOptions[sampleLeg] ?? visibleOptions
+  const frame = flightStackFrame(Math.max(0, ...scaleOptions.map(({ expenses }) => expenses.length)))
   const criteria = request.flightUrl ? [legLabel, dates] : [legLabel, request.trip === 'return' ? 'Return' : 'One way', dates,
     request.flexDays ? `±${request.flexDays} days` : null, request.fareClass,
     `${request.travellers} ${request.travellers === 1 ? 'traveller' : 'travellers'}`]
@@ -159,7 +166,7 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
         </div>
       </div>
 
-      <div className={`${styles.toolbar} ${styles.actions}`}>
+      <div className={`${styles.toolbar} ${styles.actions} flight-glass-panel`}>
         <p className={styles.feedback} role={error ? 'alert' : 'status'}>
           {error || (status === 'complete' ? `${options.length} ${options.length === 1 ? 'fare' : 'fares'} found`
             : 'Prices appear as sources return them.')}
@@ -198,23 +205,19 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
             <li data-tone="extra">Optional extra</li>
           </ul>
         </div>
-        <div className={styles.towers} data-demo={mode === 'demo'}>
-          {(options.length ? options.slice(0, maxFlightComparisonTowers) : [null, null, null]).map((option, index) => (
+        <div className={styles.towers} style={{ '--stack-frame': `${frame}px` } as CSSProperties}>
+          {(visibleOptions.length ? visibleOptions : [null, null, null]).map((option, index) => (
             <div className={styles.tower} key={option?.id ?? index} aria-hidden={!option || undefined}
               data-fed={mode === 'demo' || Boolean(option?.sourceAgentId)}>
-              <ol className={styles.stack} aria-label={option ? `${option.airline} price layers` : undefined}>
-                {option?.expenses.map((expense) => (
-                  <li className={styles.layer} data-tone={flightChargeTone(expense)} key={expense.id}
-                    data-option-id={option.id} data-expense-id={expense.id}>
-                    <span className={slab.slab}>
-                      <span className={slab.glass} aria-hidden="true"><span className={slab.top} /></span>
-                      <span className={`${styles.layerLabel} ${slab.label}`}>
-                        <span>{expense.label}</span>
-                        <strong>{formatFlightMoney(expense.amountMinor, option.currency)}</strong>
-                      </span>
-                    </span>
-                  </li>
-                ))}
+              <ol className={slab.plot} aria-label={option ? `${option.airline} price layers` : undefined}>
+                {option && layoutFlightStack(option.expenses, flightStackScale(scaleOptions, option), frame)
+                  .layers.map((layer, level) => (
+                    <li className={`${slab.charge} ${styles.layer}`} data-tone={flightChargeTone(layer.expense)}
+                      key={layer.expense.id} style={{ bottom: layer.bottom, zIndex: level + 1 }}
+                      data-option-id={option.id} data-expense-id={layer.expense.id}>
+                      <FlightSlab layer={layer} currency={option.currency} />
+                    </li>
+                  ))}
                 {!option && <li className={`${styles.placeholder} ${slab.slab}`}>
                   <span className={slab.glass} aria-hidden="true"><span className={slab.top} /></span>
                 </li>}

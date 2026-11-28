@@ -54,8 +54,11 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: .5rem;
+  width: fit-content;
+  max-width: calc(100% - 2rem);
   margin: 1rem auto;
-  padding-inline: 1rem;
+  padding: .3rem;
+  border-radius: .95rem;
 }
 
 .legs button {
@@ -63,12 +66,12 @@
   padding: .45rem .9rem;
   border: 0;
   border-radius: .65rem;
-  background: var(--flight-glass);
+  background: transparent;
   color: var(--flight-muted);
   cursor: pointer;
 }
 
 .legs button[aria-pressed='true'] {
-  background: var(--flight-accent);
-  color: var(--flight-bg);
+  background: var(--flight-control-glass);
+  color: var(--flight-ink);
 }

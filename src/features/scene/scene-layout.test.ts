@@ -48,3 +48,15 @@ test('keeps an empty receiving square for nonpositive lines or a fully removed p
     x: 0, y: 0.013, z: 0, width: 1, height: 0.026, depth: 1,
   })
 })
+
+test('flight breakdown tiles start at a proportional, contiguous stack', () => {
+  const retained = getSceneLayout(lines, ['cover'], true).filter(({ tile }) => tile)
+  const bottom = ({ y, height }: { y: number; height: number }) => y - height / 2
+  for (const [index, { expense, stack }] of retained.entries()) {
+    assert.ok(Math.abs(stack.height / 1.2 - expense.amountMinor / 12_800) < 1e-12)
+    if (index > 0) {
+      const previous = retained[index - 1].stack
+      assert.ok(Math.abs(bottom(stack) - previous.y - previous.height / 2) < 1e-12)
+    }
+  }
+})

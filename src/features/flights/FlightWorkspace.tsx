@@ -86,7 +86,7 @@ export function FlightWorkspace() {
             {journey.results.length === journey.itinerary.requests.length && (
               <div hidden={step !== 'comparison'}>
                 {journey.results.length > 1 && (
-                  <nav aria-label="Itinerary legs" className={styles.legs}>
+                  <nav aria-label="Itinerary legs" className={`${styles.legs} flight-glass-panel`}>
                     {journey.itinerary.requests.map((request, index) => (
                       <button type="button" key={index} aria-pressed={index === activeLeg}
                         onClick={() => setJourney({ ...journey, activeLeg: index })}>
