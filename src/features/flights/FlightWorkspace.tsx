@@ -61,8 +61,8 @@ export function FlightWorkspace() {
         </filter>
       </svg>
       <header className={styles.header}>
-        <Image src="/icon.svg" alt="" width={32} height={32} unoptimized loading="eager" />
-        <span className={styles.wordmark}>hidn<span>.</span></span>
+        <Image src="/icon.svg" alt="" width={36} height={36} unoptimized loading="eager" />
+        <Image className={styles.wordmark} src="/wordmark.svg" alt="hidn." width={87} height={30} unoptimized loading="eager" />
       </header>
       <main className={styles.main} ref={main} tabIndex={-1}>
         {journey.step === 'intake' ? (

@@ -1,6 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="16" fill="#252038"/>
-  <path d="M12 43 32 53 52 43" fill="none" stroke="#8f7dd8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M12 33 32 43 52 33" fill="none" stroke="#bcaafa" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M32 11 52 21 32 31 12 21Z" fill="#e2d7ff" stroke="#e2d7ff" stroke-width="3" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="glass" x1="8" y1="8" x2="42" y2="42" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#eeebff"/>
+      <stop offset=".29" stop-color="#ad9fe4"/>
+      <stop offset=".57" stop-color="#6761a8"/>
+      <stop offset=".78" stop-color="#99c7e3"/>
+      <stop offset="1" stop-color="#deeaff"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="14" y1="16" x2="37" y2="40" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9295e6"/>
+      <stop offset=".36" stop-color="#f2eeff" stop-opacity=".9"/>
+      <stop offset=".7" stop-color="#bddbfb" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#53428b" stop-opacity=".85"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="8" y1="7" x2="41" y2="40" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/>
+      <stop offset=".47" stop-color="#c4aaff"/>
+      <stop offset="1" stop-color="#bdeeff"/>
+    </linearGradient>
+  </defs>
+  <path d="M7 14Q7 11 10 9.5L18 5Q21 3.5 21 7v13l6-3.5C35 12 43 15.5 43 24v10q0 2.5-3 4.3l-8 4.6q-3 1.7-3-1.8V29.5c0-2-1.4-2.8-3.3-1.7L21 30.5v2.3q0 2.4-3 4.1l-8 4.6Q7 43.2 7 40Z" fill="url(#glass)" stroke="#443763" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M7.6 13.7 20.3 6.4V25l9.5-5.4c5.2-3 9.6-.5 9.6 4v13l-9.7 5.7V29.5c0-2.5-1.9-3.7-4.4-2.3l-5 2.9v3c0 1.4-.9 2.4-2.5 3.3l-10.2 5.8Z" fill="url(#fold)"/>
+  <path d="M19.8 6.2 9.5 12.1q-1.2.7-1.2 2.2v25.3M21.2 20.8l6.5-3.7c6.8-4 14.5-1.6 14.5 7.1v9.7M29.8 41.9l8.7-5" fill="none" stroke="url(#rim)" stroke-width="1.25" stroke-linecap="round"/>
 </svg>

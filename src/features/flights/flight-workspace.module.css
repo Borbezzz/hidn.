@@ -31,21 +31,17 @@
 .header {
   display: flex;
   align-items: center;
-  gap: .55rem;
+  gap: .45rem;
   width: min(75rem, calc(100% - 2 * clamp(1.125rem, 3vw, 2.5rem)));
   min-height: 4.25rem;
   margin-inline: auto;
 }
 
 .wordmark {
-  font-family: var(--font-hidn-wordmark), var(--font-geist-sans), sans-serif;
-  font-size: 2rem;
-  font-weight: 800;
-  letter-spacing: -.04em;
-  line-height: 1;
+  display: block;
+  filter: drop-shadow(0 2px 6px #c0acff32);
 }
 
-.wordmark span { color: var(--flight-accent); }
 .main:focus { outline: none; }
 .loading { margin: 2rem auto; width: fit-content; color: var(--flight-muted); }
 

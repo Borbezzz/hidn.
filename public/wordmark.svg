@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="113" height="39" viewBox="0 0 113 39">
+  <defs>
+    <linearGradient id="ink" x1="0" y1="2" x2="0" y2="37" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fffaff"/>
+      <stop offset=".52" stop-color="#ede5ff"/>
+      <stop offset="1" stop-color="#c5b6e8"/>
+    </linearGradient>
+    <linearGradient id="glint" x1="99" y1="27" x2="109" y2="37" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f0e3ff"/>
+      <stop offset=".5" stop-color="#ad98ef"/>
+      <stop offset="1" stop-color="#8dd9eb"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#ink)">
+    <path d="M2 6 10 2v16c2.1-2.7 5-4 8.4-4 6.1 0 9.5 4.1 9.5 10.9V36h-8V25.7c0-3.2-1.4-4.9-4.1-4.9-3.3 0-5.8 2.5-5.8 6.6V36H2Z"/>
+    <path d="m33.5 6 8-4v7.8l-8 4Zm0 12.5 8-4V36h-8Z"/>
+    <path fill-rule="evenodd" d="M64 6 72 2v34h-8v-2.6c-1.9 2-4.4 3.2-7.6 3.2-6.9 0-11.3-4.8-11.3-11.3 0-6.6 4.6-11.3 11.3-11.3 3.3 0 5.8 1.2 7.6 3.3Zm-5.5 14.5c-3.2 0-5.3 2-5.3 4.8 0 3 2.1 4.9 5.3 4.9 3.2 0 5.5-2 5.5-4.9 0-2.8-2.3-4.8-5.5-4.8Z"/>
+    <path d="m77 17.9 8-4v4.5c2.2-2.8 5.1-4.4 8.4-4.4 6 0 9.3 4.1 9.3 10.9V36h-8V25.7c0-3.2-1.5-4.9-4.2-4.9-3.3 0-5.5 2.5-5.5 6.6V36h-8Z" transform="translate(2.5 0) scale(.965 1)"/>
+  </g>
+  <path d="m106 31 3.4-3.4L113 31v5h-7Z" fill="url(#glint)"/>
+</svg>
