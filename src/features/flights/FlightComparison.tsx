@@ -11,6 +11,7 @@ import type { FlightMapLeg } from './flight-route-map'
 import { flightLayerKey, flightTotal, maxFlightComparisonTowers, rankFlightOptions, rememberComparedFare } from './flight-comparison'
 import { flightChargeTone, formatFlightMoney, type FlightOption, type FlightRequest } from './flight-data'
 import type { FlightSearchMode } from './flight-search'
+import { transitionFlight } from './flight-motion'
 import { flightStackDepth, flightStackFrame, flightStackScale, layoutFlightStack } from './flight-stack'
 import styles from './flight-comparison.module.css'
 import slab from './flight-slab.module.css'
@@ -322,9 +323,11 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
   }
 
   function closeBreakdown(option: FlightOption) {
-    setBreakdown(null)
-    const expense = option.expenses.find(({ id }) => id === selected?.expenseId) ?? option.expenses[0]
-    if (expense) focusLayer(option.id, expense.id, Boolean(drafts[option.id]?.includes(expense.id)))
+    transitionFlight(() => {
+      setBreakdown(null)
+      const expense = option.expenses.find(({ id }) => id === selected?.expenseId) ?? option.expenses[0]
+      if (expense) focusLayer(option.id, expense.id, Boolean(drafts[option.id]?.includes(expense.id)))
+    })
   }
 
   const inspection = fare && activeExpense && (
@@ -466,7 +469,7 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
                           })}
                         </div>
                         <div className={styles.fareFoot}>
-                          <button type="button" className={styles.secondary} onClick={() => setBreakdown(option.id)}
+                          <button type="button" className={styles.secondary} onClick={() => transitionFlight(() => setBreakdown(option.id))}
                             aria-label={`View price breakdown for ${option.airline}`}>Price breakdown <span aria-hidden="true">↗</span></button>
                           {savings > 0 && <p className={styles.savings}>{formatFlightMoney(savings, option.currency)} projected savings</p>}
                           {layoverPrice && <p className={styles.layover}>Longest stop · {layoverPrice} in travel time</p>}

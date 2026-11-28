@@ -8,6 +8,7 @@ import { FlightIntake } from './FlightIntake'
 import { FlightTrace } from './FlightTrace'
 import type { FlightItinerary, FlightOption } from './flight-data'
 import type { FlightSearchMode } from './flight-search'
+import { transitionFlight } from './flight-motion'
 import styles from './flight-workspace.module.css'
 
 const FlightComparison = dynamic(() => import('./FlightComparison').then((module) => module.FlightComparison), {
@@ -35,11 +36,11 @@ export function FlightWorkspace() {
   }, [step, itinerary, activeLeg])
 
   function editTrip() {
-    setJourney({ step: 'intake', itinerary })
+    transitionFlight(() => setJourney({ step: 'intake', itinerary }))
   }
 
   function finishLeg(index: number, options: readonly FlightOption[]) {
-    setJourney((current) => {
+    transitionFlight(() => setJourney((current) => {
       if (current.step !== 'trace' || index !== current.activeLeg) return current
       const results = [...current.results]
       results[index] = options
@@ -48,7 +49,7 @@ export function FlightWorkspace() {
         return { ...current, step: 'comparison', results, activeLeg: options.length && current.results[index] ? index : Math.max(0, firstWithFares) }
       }
       return { ...current, results, activeLeg: index + 1 }
-    })
+    }))
   }
 
   return (
@@ -63,10 +64,10 @@ export function FlightWorkspace() {
       <header className={styles.header}>
         <Image className={styles.wordmark} src="/wordmark.svg" alt="hidn." width={87} height={30} unoptimized loading="eager" />
       </header>
-      <main className={styles.main} ref={main} tabIndex={-1}>
+      <main className={styles.main} ref={main} tabIndex={-1} data-flight-stage="">
         {journey.step === 'intake' ? (
           <FlightIntake initialItinerary={journey.itinerary} onSearch={(itinerary, mode) => {
-            setJourney({ step: 'trace', itinerary, mode, activeLeg: 0, results: [] })
+            transitionFlight(() => setJourney({ step: 'trace', itinerary, mode, activeLeg: 0, results: [] }))
           }} />
         ) : (
           <>
@@ -88,7 +89,9 @@ export function FlightWorkspace() {
                   <nav aria-label="Itinerary legs" className={`${styles.legs} flight-glass-panel`}>
                     {journey.itinerary.requests.map((request, index) => (
                       <button type="button" key={index} aria-pressed={index === activeLeg}
-                        onClick={() => setJourney({ ...journey, activeLeg: index })}>
+                        onClick={() => {
+                          if (index !== activeLeg) transitionFlight(() => setJourney({ ...journey, activeLeg: index }))
+                        }}>
                         {request.origin} → {request.destination}
                       </button>
                     ))}
@@ -100,11 +103,11 @@ export function FlightWorkspace() {
                       <FlightComparison request={journey.itinerary.requests[index]} mode={journey.mode} options={options}
                         mapLegs={mapLegs} legIndex={index}
                         active={step === 'comparison' && index === activeLeg}
-                        onBack={() => setJourney({ ...journey, step: 'trace' })} />
+                        onBack={() => transitionFlight(() => setJourney({ ...journey, step: 'trace' }))} />
                     ) : (
                       <div className={styles.loading}>
                         <p>No fares found for this leg.</p>
-                        <button type="button" onClick={() => setJourney({ ...journey, step: 'trace' })}>Back to activity</button>
+                        <button type="button" onClick={() => transitionFlight(() => setJourney({ ...journey, step: 'trace' }))}>Back to activity</button>
                       </div>
                     )}
                   </div>

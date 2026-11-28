@@ -1,10 +1,12 @@
 'use client'
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { DepartureBoard } from './DepartureBoard'
 import { FlightSlab } from './FlightSlab'
 import { maxFlightComparisonTowers } from './flight-comparison'
 import { flightChargeTone, sampleFlightItinerary, sampleFlightOptions } from './flight-data'
 import type { FlightOption, FlightRequest } from './flight-data'
+import { flightMotionEnabled, transitionFlight } from './flight-motion'
 import { initialFlightProgress, updateFlightProgress } from './flight-search'
 import type { FlightHandoff, FlightSearchEvent, FlightSearchMode } from './flight-search'
 import { flightStackFrame, flightStackScale, layoutFlightStack } from './flight-stack'
@@ -72,14 +74,21 @@ type FlightTraceProps = {
 export function FlightTrace({ request, mode, active, legLabel, nextLabel, canContinueWithoutFares, onComplete, onBack }: FlightTraceProps) {
   const [progress, setProgress] = useState(initialFlightProgress)
   const [attempt, setAttempt] = useState(0)
+  const [showDeparture, setShowDeparture] = useState(flightMotionEnabled)
   const heading = useRef<HTMLHeadingElement>(null)
   const board = useRef<HTMLElement>(null)
   const { agents, options, status, error, handoffs } = progress
   const id = useId()
 
   useEffect(() => {
-    if (active) heading.current?.focus({ preventScroll: true })
-  }, [active])
+    if (active && !showDeparture) heading.current?.focus({ preventScroll: true })
+  }, [active, showDeparture])
+
+  useEffect(() => {
+    if (!showDeparture) return
+    const timer = window.setTimeout(() => transitionFlight(() => setShowDeparture(false)), 660)
+    return () => window.clearTimeout(timer)
+  }, [showDeparture])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -150,6 +159,11 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
     request.flexDays ? `±${request.flexDays} days` : null, request.fareClass,
     `${request.travellers} ${request.travellers === 1 ? 'traveller' : 'travellers'}`]
   const title = status === 'complete' ? 'Your fares are ready' : status === 'error' ? 'Search paused' : 'Finding your fares'
+
+  if (showDeparture) {
+    return <DepartureBoard origin={request.origin} destination={request.destination} legLabel={legLabel} />
+  }
+
   return (
     <section className={styles.root} aria-labelledby={id} data-search-state={status}>
       <header className={styles.toolbar}>

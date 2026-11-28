@@ -326,6 +326,13 @@
   scrollbar-width: thin;
   scrollbar-color: #a294cb75 transparent;
 }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.back, .secondary, .removeButton, .fareList button) {
+    transition: background 150ms ease-out, scale 140ms ease-out;
+  }
+  :is(.back, .secondary, .removeButton, .fareList button):active { scale: .98; }
+}
+
 
 .fareList button {
   display: grid;

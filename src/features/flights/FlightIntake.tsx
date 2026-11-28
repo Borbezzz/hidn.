@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { maxFlightFlexDays, sampleFlightItinerary, type FlightItinerary, type FlightRequest } from './flight-data'
 import { emptyFlightRequest, flightRequestErrors, localDate, publicFlightUrl, readFlightItinerary } from './flight-request'
+import { transitionFlight } from './flight-motion'
 import type { FlightSearchMode } from './flight-search'
 import styles from './flight-intake.module.css'
 
@@ -72,14 +73,16 @@ export function FlightIntake({ initialItinerary, onSearch }: {
   function review(text: string) {
     const sample = text.trim() === sampleFlightItinerary.prompt
     const next = sample ? sampleFlightItinerary.requests : text.trim() ? readFlightItinerary(text, today) : [emptyFlightRequest]
-    setPrompt(text)
-    setReviewedPrompt(text)
-    setRequests(next)
-    setManualFields(sample ? [] : errorsByLeg(next, today).map((error) => routeKeys.filter((key) => error[key])))
-    setEditingLeg(null)
-    setShowPreferences(false)
-    setAttempted(Boolean(text.trim()) && !sample)
-    if (reviewing) requestAnimationFrame(focusDetails)
+    transitionFlight(() => {
+      setPrompt(text)
+      setReviewedPrompt(text)
+      setRequests(next)
+      setManualFields(sample ? [] : errorsByLeg(next, today).map((error) => routeKeys.filter((key) => error[key])))
+      setEditingLeg(null)
+      setShowPreferences(false)
+      setAttempted(Boolean(text.trim()) && !sample)
+      if (reviewing) requestAnimationFrame(focusDetails)
+    }, 'review')
   }
 
   function edit<Key extends keyof FlightRequest>(index: number, key: Key, value: FlightRequest[Key]) {
@@ -140,7 +143,7 @@ export function FlightIntake({ initialItinerary, onSearch }: {
     <section className={styles.intake} aria-labelledby="flight-intake-heading" data-review={reviewing || undefined}>
       <div className={styles.composer}>
         <h1 id="flight-intake-heading">Where are you flying?</h1>
-        <form className={`${styles.prompt} flight-glass-panel`} onSubmit={(event) => {
+        <form className={`${styles.prompt} flight-glass-panel`} data-flight-composer="" onSubmit={(event) => {
           event.preventDefault()
           review(prompt)
         }}>
@@ -159,7 +162,7 @@ export function FlightIntake({ initialItinerary, onSearch }: {
       </div>
 
       {reviewing && (
-        <form className={`${styles.details} flight-glass-panel`} onSubmit={confirm} ref={details} aria-labelledby="flight-details-heading" noValidate>
+        <form className={`${styles.details} flight-glass-panel`} data-flight-review="" onSubmit={confirm} ref={details} aria-labelledby="flight-details-heading" noValidate>
           <ol className={styles.progress} aria-label="Trip search progress">
             <li data-state={stepState(routeReady)}>Route <span>{routeReady ? 'Ready' : 'Cities'}</span></li>
             <li data-state={stepState(datesReady)}>Dates <span>{datesReady ? 'Ready' : 'Travel days'}</span></li>

@@ -74,3 +74,8 @@
   background: var(--flight-control-glass);
   color: var(--flight-ink);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .legs button { transition: background 160ms ease-out, color 160ms ease-out, scale 140ms ease-out; }
+  .legs button:active { scale: .97; }
+}
