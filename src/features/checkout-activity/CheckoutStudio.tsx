@@ -1,12 +1,12 @@
 'use client'
 
-import Image from 'next/image'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties, FormEvent } from 'react'
+import type { FormEvent } from 'react'
 import type { SessionEnvelope } from '../../lib/contracts'
-import { FlowLines } from './FlowLines'
-import { checkoutFrame, checkoutInput, displayMoney, observedSteps, steps } from './studio-data'
+import { ActivityGraph } from './ActivityGraph'
+import { EvidenceFrame } from './EvidenceFrame'
+import { checkoutInput, observedSteps, steps } from './studio-data'
 import type { Step } from './studio-data'
 import styles from './checkout-studio.module.css'
 
@@ -41,60 +41,6 @@ async function postSession(path: string, signal: AbortSignal, body?: { checkoutU
   return parsed.data
 }
 
-function EvidenceFrame({ run, step, done }: { run: Run; step: Step; done: boolean }) {
-  const { snapshot, lines, evidence, event } = checkoutFrame(run.envelope, step)
-  const merchant = run.envelope?.session.merchant ?? 'Merchant checkout'
-  const sample = run.mode === 'sample' || run.envelope?.session.source === 'replay'
-  const capturedAt = evidence?.capturedAt ?? event?.at
-  const waiting = run.pending ? 'Waiting for this step' : 'Evidence unavailable'
-
-  return (
-    <section className={styles.inspector} id="checkout-node-evidence" aria-labelledby="node-heading">
-      <div className={styles.inspectorHeading}>
-        <h2 id="node-heading">{step.label}</h2>
-        {done && capturedAt && <time dateTime={capturedAt}>{capturedAt.slice(11, 19)} UTC</time>}
-      </div>
-      <div className={styles.browser}>
-        <div className={styles.browserBar}>
-          <span className={styles.windowGlyph} aria-hidden="true" />
-          <span>{sample ? 'Sample checkout frame' : 'Checkout evidence'}</span>
-        </div>
-        {done && evidence?.imagePath ? (
-          <Image className={styles.capture} src={evidence.imagePath} alt={evidence.excerpt}
-            width={900} height={560} unoptimized />
-        ) : (
-          <div className={styles.receipt}>
-            <p className={styles.merchant}>{merchant}</p>
-            <p className={styles.receiptTitle}>
-              {done ? (step.id === 'open' ? 'Checkout' : step.note) : waiting}
-            </p>
-            {!done && <div className={styles.skeleton} aria-hidden="true"><span /><span /><span /></div>}
-            {done && step.id === 'open' && <p className={styles.receiptNote}>{event?.message ?? 'Checkout opened'}</p>}
-            {done && snapshot && step.id !== 'open' && (
-              <dl className={styles.receiptLines}>
-                {lines.map((line) => (
-                  <div key={line.id} data-extra={line.removable}>
-                    <dt>{line.label}</dt>
-                    <dd>{displayMoney(line.amountMinor, snapshot.currency)}</dd>
-                  </div>
-                ))}
-                {step.id === 'total' && (
-                  <div className={styles.receiptTotal}>
-                    <dt>Order total</dt>
-                    <dd>{displayMoney(snapshot.totalMinor, snapshot.currency)}</dd>
-                  </div>
-                )}
-              </dl>
-            )}
-            {done && step.id === 'options' && lines.length === 0 && <p className={styles.receiptNote}>No optional charges found.</p>}
-          </div>
-        )}
-      </div>
-      {done && evidence && !sample && <p className={styles.excerpt}>{evidence.excerpt}</p>}
-    </section>
-  )
-}
-
 function Activity({ run, selected, onSelect }: { run: Run; selected: Step; onSelect: (id: Step['id']) => void }) {
   const selectedIndex = steps.findIndex((step) => step.id === selected.id)
   const source = run.mode === 'sample' ? 'replay' : run.envelope?.session.source
@@ -111,24 +57,7 @@ function Activity({ run, selected, onSelect }: { run: Run; selected: Step; onSel
         </p>
       </header>
       <div className={styles.activityBody}>
-        <div className={styles.graph}>
-          <FlowLines selected={selected.id} completed={run.completed} />
-          <ol className={styles.nodes} aria-label="Checkout steps">
-            {steps.map((step, index) => {
-              const state = index < run.completed ? 'Complete'
-                : run.pending && index === run.completed ? 'In progress' : run.pending ? 'Queued' : 'Unavailable'
-              return (
-                <li key={step.id} style={{ '--x': step.x + '%', '--y': step.y + '%' } as CSSProperties}>
-                  <button type="button" className={styles.node} onClick={() => onSelect(step.id)}
-                    aria-pressed={selected.id === step.id} aria-controls="checkout-node-evidence" data-state={state}>
-                    <span className={styles.nodeDot} aria-hidden="true" />
-                    <span><strong>{step.label}</strong><small>{state}</small></span>
-                  </button>
-                </li>
-              )
-            })}
-          </ol>
-        </div>
+        <ActivityGraph completed={run.completed} pending={run.pending} selected={selected.id} onSelect={onSelect} />
         <EvidenceFrame run={run} step={selected} done={selectedIndex < run.completed} />
       </div>
       {source === 'replay' && run.completed === steps.length && (
@@ -231,7 +160,6 @@ export function CheckoutStudio({ sample }: { sample: SessionEnvelope }) {
       </header>
       <main className={styles.main}>
         <div className={styles.inputStage}>
-          {!run && <FlowLines />}
           <form className={styles.composer} onSubmit={submit}>
             <h1 className={run ? styles.srOnly : undefined}>What’s in this checkout?</h1>
             <div className={styles.inputRow}>
