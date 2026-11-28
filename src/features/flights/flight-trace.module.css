@@ -229,7 +229,17 @@
 
 .feedback { flex: 1; margin: 0; color: var(--flight-muted); font-size: .875rem; }
 .feedback[role='alert'] { color: #ffc2bc; }
-.findings + .toolbar { margin-top: 1rem; }
+
+.actions {
+  position: sticky;
+  top: .5rem;
+  z-index: 3;
+  gap: .5rem 1rem;
+  margin-bottom: .65rem;
+  padding: .45rem .65rem .45rem .85rem;
+  border-radius: .9rem;
+  background: #171323f2;
+}
 
 .next {
   justify-content: center;

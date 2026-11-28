@@ -159,6 +159,21 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
         </div>
       </div>
 
+      <div className={`${styles.toolbar} ${styles.actions}`}>
+        <p className={styles.feedback} role={error ? 'alert' : 'status'}>
+          {error || (status === 'complete' ? `${options.length} ${options.length === 1 ? 'fare' : 'fares'} found`
+            : 'Prices appear as sources return them.')}
+        </p>
+        {status === 'error' && <button type="button" className={styles.next} onClick={() => {
+          setProgress(initialFlightProgress)
+          setAttempt((value) => value + 1)
+        }}>Try again</button>}
+        {(status !== 'error' || findings > 0 || canContinueWithoutFares) && <button type="button" className={styles.next}
+          disabled={status === 'searching' || (!findings && !canContinueWithoutFares)} onClick={() => onComplete(options)}>
+          {nextLabel} <span aria-hidden="true">→</span>
+        </button>}
+      </div>
+
       <section aria-label="Agents and fare layers" className={styles.findings} ref={board}>
         {agents.length > 0 && (
           <ul className={styles.nodes} aria-label="Search agents" aria-live="polite">
@@ -215,20 +230,6 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
           <AgentHandoff key={`${handoff.optionId}:${handoff.expenseId}`} boardRef={board} {...handoff} />
         ))}
       </section>
-      <footer className={styles.toolbar}>
-        <p className={styles.feedback} role={error ? 'alert' : 'status'}>
-          {error || (status === 'complete' ? `${options.length} ${options.length === 1 ? 'fare' : 'fares'} ready to compare`
-            : 'Prices appear as sources return them.')}
-        </p>
-        {status === 'error' && <button type="button" className={styles.next} onClick={() => {
-          setProgress(initialFlightProgress)
-          setAttempt((value) => value + 1)
-        }}>Try again</button>}
-        {(status !== 'error' || findings > 0 || canContinueWithoutFares) && <button type="button" className={styles.next}
-          disabled={status === 'searching' || (!findings && !canContinueWithoutFares)} onClick={() => onComplete(options)}>
-          {nextLabel} <span aria-hidden="true">→</span>
-        </button>}
-      </footer>
     </section>
   )
 }
