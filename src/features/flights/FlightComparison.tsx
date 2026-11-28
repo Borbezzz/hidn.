@@ -170,6 +170,7 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
   const [drafts, setDrafts] = useState<Record<string, string[]>>({})
   const [comparedIds, setComparedIds] = useState<readonly string[]>([])
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [focusedFare, setFocusedFare] = useState<string | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const [breakdown, setBreakdown] = useState<string | null>(null)
   const narrow = useSyncExternalStore(subscribeToWidth, isNarrowComparison, isWideOnServer)
@@ -418,11 +419,17 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
                 {' · '}{request.travellers} {request.travellers === 1 ? 'traveller' : 'travellers'}</>}
             </p>
           </div>
-          {!detail && <FlightRouteMap legs={mapLegs} activeLeg={legIndex} activeOptionId={expandedId} />}
+          {!detail && <FlightRouteMap legs={mapLegs} activeLeg={legIndex} activeOptionId={focusedFare ?? expandedId} />}
         </div>
       </header>
 
-      <div className={styles.workspace} data-breakdown={Boolean(detail)}>
+      <div className={styles.workspace} data-breakdown={Boolean(detail)}
+        onFocus={(event) => setFocusedFare(event.target.matches(':focus-visible')
+          ? event.target.closest<HTMLElement>('[data-route-fare]')?.dataset.routeFare ?? null
+          : null)}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setFocusedFare(null)
+        }}>
         {(!detail || inspection) && (
           <aside className={`${styles.rail} flight-glass-panel`} aria-label="Fares and evidence">
             {(!narrow || detail) && inspection}
@@ -437,7 +444,7 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
                   {ranked.map(({ option, total }) => {
                     const checked = comparedIds.includes(option.id)
                     return (
-                      <li key={option.id}>
+                      <li key={option.id} data-route-fare={option.id}>
                         <label className={styles.fareChoice}>
                           <input type="checkbox" checked={checked} onChange={() => checkFare(option.id)}
                             disabled={!checked && comparedIds.length >= maxFlightComparisonTowers}
@@ -491,7 +498,7 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
                       ? formatFlightMoney(Math.round(request.timeValuePerHour * 100 * option.layoverMinutes / 60))
                       : null
                     return (
-                      <li key={option.id} className={styles.tower} data-expanded={expanded}>
+                      <li key={option.id} className={styles.tower} data-expanded={expanded} data-route-fare={option.id}>
                         <header className={styles.fareHead}>
                           <h3><button type="button" className={styles.towerToggle} aria-expanded={expanded}
                             aria-controls={detailsId} onClick={() => toggleStack(option.id)}>{option.airline}<span aria-hidden="true">›</span></button></h3>
