@@ -87,8 +87,9 @@ export function CheckoutStudio({ sample }: { sample: SessionEnvelope }) {
     return () => window.clearTimeout(timer)
   }, [run])
 
-  function startSample() {
+  function startSample(keepComposerFocus = false) {
     request.current?.abort()
+    if (keepComposerFocus) input.current?.focus({ preventScroll: true })
     setValue(samplePrompt)
     setSelection(null)
     setError(null)
@@ -174,7 +175,7 @@ export function CheckoutStudio({ sample }: { sample: SessionEnvelope }) {
             </div>
             {(run?.mode !== 'sample' || error) && (
               <div className={styles.composerFooter}>
-                {run?.mode !== 'sample' && <button type="button" onClick={startSample}>Try the sample checkout<span className={styles.arrow} aria-hidden="true" /></button>}
+                {run?.mode !== 'sample' && <button type="button" onClick={(event) => startSample(event.detail === 0)}>Try the sample checkout<span className={styles.arrow} aria-hidden="true" /></button>}
                 {error && <p id="checkout-input-error" role="alert">{error}</p>}
               </div>
             )}
