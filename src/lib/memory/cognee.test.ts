@@ -33,13 +33,13 @@ function setup(respond: (url: string) => Response | Promise<Response> = () => Re
 async function uploaded(o: MerchantObservation) {
   const { memory, calls } = setup()
   await memory.remember(o)
-  return (calls[0].init.body as FormData).get('raw_data') as string
+  return ((calls[0].init.body as FormData).get('data') as File).text()
 }
 
 const chunks = (...texts: string[]) =>
   Response.json([{ dataset_id: null, dataset_name: 'merchants-test', search_result: texts.map((text) => ({ text })) }])
 
-test('remember adds multipart text, then starts cognify in the background', async () => {
+test('remember uploads a text file, then starts cognify in the background', async () => {
   const { memory, calls } = setup()
   await memory.remember(observation)
 
@@ -54,7 +54,12 @@ test('remember adds multipart text, then starts cognify in the background', asyn
     assert.ok(init.signal)
   }
   const form = calls[0].init.body as FormData
-  assert.deepEqual([...form.keys()].sort(), ['datasetName', 'raw_data'])
+  // Cognee Cloud answered 200 to a plain raw_data field but stored nothing; a file upload is stored.
+  assert.deepEqual([...form.keys()].sort(), ['data', 'datasetName'])
+  const file = form.get('data') as File
+  assert.match(file.name, /\.txt$/)
+  assert.match(file.type, /^text\/plain/)
+  assert.match(await file.text(), /^hidn-merchant-observation:v1 /)
   assert.equal(form.get('datasetName'), 'merchants-test')
   assert.equal(new Headers(calls[0].init.headers).get('content-type'), null)
   assert.equal(new Headers(calls[1].init.headers).get('content-type'), 'application/json')
@@ -188,4 +193,20 @@ test('missing configuration is refused', () => {
   for (const key of ['baseUrl', 'apiKey', 'dataset'] as const) {
     assert.throws(() => createCogneeMemory({ ...config, [key]: '' }), new RegExp(key))
   }
+})
+
+test('each distinct observation uploads under its own file name', async () => {
+  // Cognee Cloud answers 409 when a name already in the dataset arrives with different content.
+  const name = async (o: MerchantObservation) => {
+    const { memory, calls } = setup()
+    await memory.remember(o)
+    return ((calls[0].init.body as FormData).get('data') as File).name
+  }
+  const first = await name(observation)
+
+  assert.notEqual(await name({ ...observation, observedAt: '2026-11-21T10:00:00.000Z' }), first)
+  assert.notEqual(await name({ ...observation, label: 'Gift wrap' }), first)
+  // Identical content keeps its name, so a resend is the same document.
+  assert.equal(await name({ ...observation }), first)
+  assert.match(first, /^observation-[0-9a-f]{32}\.txt$/)
 })
