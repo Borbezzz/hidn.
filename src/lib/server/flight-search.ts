@@ -114,6 +114,42 @@ function matchPrice(observations: readonly Observation[], entry: { quote: string
     && hasObservedPrice(observation.text, entry.quote, entry.amountMinor, entry.currency))
 }
 
+const googleTimeLine = /^(?:[01]?\d|2[0-3]):[0-5]\d(?:\s*[ap]m)?(?:\s*\+\d+)?$/i
+
+function googleFareRow(text: string, fare: Fare) {
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+  const startsAt = (index: number) => googleTimeLine.test(lines[index] ?? '') && googleTimeLine.test(lines[index + 1] ?? '')
+  const moneyLine = new RegExp(`^(?:${currencyMarkers[fare.currency ?? 'GBP']})${observedPrice.source.slice(1)}$`)
+  const airlines = fare.airline.split(/[·,]/).map(normalise).filter(Boolean)
+  for (let index = 0; index < lines.length - 3; index++) {
+    if (!startsAt(index) || !hasOfferTimes(lines[index], fare.departureTime, fare.departureTime)
+      || !hasOfferTimes(lines[index + 1], fare.arrivalTime, fare.arrivalTime)) continue
+    let end = index + 2
+    while (end < Math.min(lines.length, index + 22) && !startsAt(end)) {
+      const price = lines[end]
+      if (moneyLine.test(price)) {
+        const quote = lines.slice(index, end + 1).join(' ')
+        if (airlines.every((airline) => normalise(quote).includes(airline))
+          && hasObservedPrice(quote, price, fare.amountMinor, fare.currency)) return quote
+        break
+      }
+      end++
+    }
+  }
+}
+
+function matchFare(observations: readonly Observation[], fare: Fare, source: FlightSource) {
+  const copied = matchPrice(observations, fare, fare)
+  if (copied) return { observation: copied, quote: fare.quote }
+  if (source.id !== 'google') return
+
+  // Google reports one row as separate lines in its accessibility snapshot.
+  for (const observation of observations.toReversed()) {
+    const quote = googleFareRow(observation.text, fare)
+    if (quote) return { observation, quote }
+  }
+}
+
 function isRelevant(fare: Fare, request: FlightRequest, dates: ReturnType<typeof flightDateSamples>) {
   const dateMatches = request.flightUrl
     ? (!request.departure || fare.departureDate === request.departure)
@@ -332,12 +368,13 @@ async function searchWebsite(request: FlightRequest, source: FlightSource, dates
     if (keys.has(identity) || (!linked && fare.currency && fare.currency !== 'GBP') || !isRelevant(fare, request, dates)
       || !normalise(fare.quote).includes(normalise(fare.airline))
       || !hasOfferTimes(fare.quote, fare.departureTime, fare.arrivalTime)) continue
-    const evidence = matchPrice(observations, fare, fare)
-    if (!evidence) continue
+    const matched = matchFare(observations, fare, source)
+    if (!matched) continue
+    const { observation: evidence, quote } = matched
     keys.add(identity)
 
     const id = `${source.id}-${found.length + 1}`
-    const seller = fare.seller && normalise(fare.quote).includes(normalise(fare.seller)) ? fare.seller : undefined
+    const seller = fare.seller && normalise(quote).includes(normalise(fare.seller)) ? fare.seller : undefined
     const routeLegs = fare.routeLegs?.filter(({ origin, destination }) =>
       new RegExp(`\\b${origin}\\b`, 'i').test(evidence.text) && new RegExp(`\\b${destination}\\b`, 'i').test(evidence.text))
     const expense: Expense = { id: 'fare', label: 'Displayed fare', kind: 'item', amountMinor: fare.amountMinor, removable: false, evidenceIds: ['fare'] }
@@ -352,9 +389,9 @@ async function searchWebsite(request: FlightRequest, source: FlightSource, dates
       agentNote: 'Observed trip fare. Separate charges are shown when their prices can be verified.',
       expenses: [],
       evidence: { fare: { sourceName: source.label, sourceUrl: evidence.sourceUrl,
-        excerpt: redactExcerpt(fare.quote), capturedAt: evidence.at, annotation: 'Displayed fare for the selected trip.' } },
+        excerpt: redactExcerpt(quote), capturedAt: evidence.at, annotation: 'Displayed fare for the selected trip.' } },
     }
-    found.push({ option, fare, evidence })
+    found.push({ option, fare: { ...fare, quote }, evidence })
     emit({ type: 'option', option })
     emit({ type: 'expense', optionId: id, expense, agentId: scout.id })
     activity(emit, scout, `${fare.airline} · displayed fare ${formatFlightMoney(fare.amountMinor, option.currency)}`)

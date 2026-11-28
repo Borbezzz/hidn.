@@ -93,6 +93,38 @@ test('a linked trip reads the exact page and verifies its displayed currency wit
   assert.equal(events.at(-1)?.type, 'complete')
 })
 
+test('verifies a Google price against one displayed row when the agent reorders its text', async (context) => {
+  const flightUrl = 'https://www.google.com/travel/flights/search'
+  const fare = {
+    airline: 'Tap Air Portugal', origin: 'LHR', destination: 'SFO', amountMinor: 31_000,
+    currency: 'GBP', quote: 'Tap Air Portugal 06:00 – 14:25 16 hrs 25 min LHR SFO £310',
+    departureTime: '06:00', arrivalTime: '14:25', duration: '16h 25m',
+    departureDate: '2027-02-08', returnDate: '', stops: 1, layoverMinutes: 50,
+  }
+  const observation = [
+    '06:00', '14:25', 'Tap Air Portugal', '16 hrs 25 min', 'LHR', 'SFO', '1 stop', 'LIS', '£310',
+    '10:05', '13:20', 'United', '11 hrs 15 min', 'LHR', 'SFO', 'Non-stop', '£403',
+  ].join('\n')
+  context.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (init?.method === 'POST') return Response.json({ id: 'google' })
+    if (url.includes('/changes?')) return Response.json({
+      status: 'completed',
+      new_events: [{ type: 'AgentEvent', timestamp: '2026-11-28T13:00:00Z', data: {
+        kind: 'observation_event', metadata: { url: flightUrl, text: observation },
+      } }],
+    })
+    return Response.json({ latest_answer: { outcome: 'fares_found', fares: [
+      { ...fare, amountMinor: 40_300, quote: fare.quote.replace('£310', '£403') },
+      fare,
+    ] } })
+  })
+  const events: FlightSearchEvent[] = []
+  await searchLiveFlights({ ...emptyFlightRequest, flightUrl }, 'h-key', (event) => events.push(event), new AbortController().signal)
+  const expenses = events.filter((event) => event.type === 'expense')
+  assert.deepEqual(expenses.map(({ expense }) => expense.amountMinor), [31_000])
+  assert.match(events.find((event) => event.type === 'option')?.option.evidence?.fare.excerpt ?? '', /^06:00 14:25 Tap Air Portugal.*£310$/)
+})
+
 test('a typed trip searches its departure-market sites and ranks verified offers across sources', async (context) => {
   const sessions = new Map<string, URL>()
   const departureDate = '2099-02-08'
