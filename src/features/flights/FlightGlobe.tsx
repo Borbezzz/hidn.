@@ -110,9 +110,11 @@ function drawGlobe(canvas: HTMLCanvasElement, size: Size, view: GlobeView, route
   context.restore()
 }
 
-export function FlightGlobe({ routes, view, onView, onRoute, onReset, descriptionId }: {
+export function FlightGlobe({ routes, view, resetVersion, autoRotate, onView, onRoute, onReset, descriptionId }: {
   routes: readonly GlobeRoute[]
   view: GlobeView
+  resetVersion: number
+  autoRotate: boolean
   onView: (view: GlobeView) => void
   onRoute: (key: string) => void
   onReset: () => void
@@ -120,6 +122,10 @@ export function FlightGlobe({ routes, view, onView, onRoute, onReset, descriptio
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const drag = useRef<Drag | null>(null)
+  const camera = useRef(view)
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const [visible, setVisible] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [size, setSize] = useState<Size>({ width: 0, height: 0 })
 
@@ -130,16 +136,46 @@ export function FlightGlobe({ routes, view, onView, onRoute, onReset, descriptio
       setSize({ width: entry.contentRect.width, height: entry.contentRect.height })
     })
     observer.observe(node)
-    return () => observer.disconnect()
+    const intersection = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting))
+    intersection.observe(node)
+    return () => {
+      observer.disconnect()
+      intersection.disconnect()
+    }
   }, [])
 
+  const { longitude, latitude } = view
   useEffect(() => {
-    if (canvas.current) drawGlobe(canvas.current, size, view, routes)
-  }, [size, view, routes])
+    camera.current = { longitude, latitude }
+  }, [longitude, latitude, resetVersion])
+
+  useEffect(() => {
+    const node = canvas.current
+    if (!node || !size.width || !size.height) return
+    drawGlobe(node, size, camera.current, routes)
+    if (!autoRotate || !visible || hovered || focused || dragging) return
+
+    let frame = 0
+    let previous = performance.now()
+    function tick(now: number) {
+      const elapsed = now - previous
+      if (elapsed >= 32 && node) {
+        // Cap elapsed time so a background tab can resume without jumping.
+        if (!drag.current) {
+          camera.current = rotateView(camera.current, Math.min(elapsed, 64) * .005, 0)
+          drawGlobe(node, size, camera.current, routes)
+        }
+        previous = now
+      }
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [autoRotate, dragging, focused, hovered, latitude, longitude, resetVersion, routes, size, visible])
 
   function start(event: PointerEvent<HTMLCanvasElement>) {
     if (!event.isPrimary || event.button !== 0) return
-    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, view, moved: false }
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, view: camera.current, moved: false }
     event.currentTarget.setPointerCapture(event.pointerId)
   }
 
@@ -171,7 +207,7 @@ export function FlightGlobe({ routes, view, onView, onRoute, onReset, descriptio
     const position = [(event.clientX - bounds.left - size.width / 2) / radius,
       (event.clientY - bounds.top - size.height / 2) / radius] as const
     if (Math.hypot(...position) > 1) return
-    const project = globeProjector(view)
+    const project = globeProjector(camera.current)
     let selected: string | null = null
     let closest = 12 / radius
     for (const route of [...routes].reverse()) {
@@ -191,12 +227,14 @@ export function FlightGlobe({ routes, view, onView, onRoute, onReset, descriptio
       onReset()
     } else if (Object.hasOwn(rotationKeys, event.key)) {
       event.preventDefault()
-      onView(rotateView(view, ...rotationKeys[event.key]))
+      onView(rotateView(camera.current, ...rotationKeys[event.key]))
     }
   }
 
   return <canvas ref={canvas} className={styles.globe} data-dragging={dragging}
     role="group" tabIndex={0} aria-label="Rotatable flight globe" aria-describedby={descriptionId}
     onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={clear} onLostPointerCapture={clear}
+    onPointerEnter={(event) => { if (event.pointerType === 'mouse' || event.pointerType === 'pen') setHovered(true) }}
+    onPointerLeave={() => setHovered(false)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
     onKeyDown={handleKeys} />
 }

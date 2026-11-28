@@ -20,6 +20,8 @@
   font-weight: 650;
 }
 
+.controls { display: flex; gap: .25rem; }
+
 .reset {
   min-height: 44px;
   padding: 0 .45rem;

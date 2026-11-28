@@ -1,10 +1,22 @@
-import { useId, useMemo, useState, type CSSProperties } from 'react'
+import { useId, useMemo, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { FlightGlobe } from './FlightGlobe'
 import { viewOf, type GlobeView } from './flight-globe'
 import { collectMapRoutes, type FlightMapLeg } from './flight-route-map'
 import styles from './flight-route-map.module.css'
 
 const routeColours = ['#d3c2ff', '#83dcea', '#f3c899', '#a4dec8', '#f1aecf', '#aabcf9']
+const motionQuery = '(prefers-reduced-motion: reduce)'
+
+function subscribeToMotion(onChange: () => void) {
+  const media = window.matchMedia(motionQuery)
+  media.addEventListener('change', onChange)
+  return () => media.removeEventListener('change', onChange)
+}
+
+function prefersReducedMotion() {
+  return window.matchMedia(motionQuery).matches
+}
+
 const worldView: GlobeView = { longitude: -25, latitude: 25 }
 
 export function FlightRouteMap({ legs, activeLeg, activeOptionId }: {
@@ -16,6 +28,10 @@ export function FlightRouteMap({ legs, activeLeg, activeOptionId }: {
   const instructions = useId()
   const routes = useMemo(() => collectMapRoutes(legs), [legs])
   const [inspection, setInspection] = useState<{ key: string; optionId: string | null } | null>(null)
+  const reducedMotion = useSyncExternalStore(subscribeToMotion, prefersReducedMotion, () => true)
+  const [rotation, setRotation] = useState<boolean | null>(null)
+  const [resetVersion, setResetVersion] = useState(0)
+  const autoRotate = rotation ?? !reducedMotion
   const [manual, setManual] = useState<{ key: string | undefined; view: GlobeView } | null>(null)
   const inspected = inspection?.optionId === activeOptionId ? inspection.key : null
   const hasSelectedRoute = activeOptionId !== null && routes.some(({ faresByLeg }) => faresByLeg[activeLeg]?.includes(activeOptionId))
@@ -38,22 +54,30 @@ export function FlightRouteMap({ legs, activeLeg, activeOptionId }: {
   function inspect(key: string) {
     setInspection({ key, optionId: activeOptionId })
     setManual(null)
+    setRotation(false)
+    setResetVersion((previous) => previous + 1)
   }
 
   function reset() {
     setInspection(null)
     setManual(null)
+    setResetVersion((previous) => previous + 1)
   }
 
   return (
     <section className={styles.routes} aria-labelledby={title}>
       <div className={styles.header}>
         <h2 id={title}>Flight routes</h2>
-        {!!drawable.length && <button className={styles.reset} type="button" onClick={reset}>Reset view</button>}
+        {!!drawable.length && <div className={styles.controls}>
+          <button className={styles.reset} type="button" onClick={() => setRotation(!autoRotate)}>
+            {autoRotate ? 'Pause rotation' : 'Start rotation'}
+          </button>
+          <button className={styles.reset} type="button" onClick={reset}>Reset view</button>
+        </div>}
       </div>
       {!!drawable.length && (
         <>
-          <FlightGlobe routes={ordered} view={view} onView={(next) => setManual({ key: centerKey, view: next })}
+          <FlightGlobe routes={ordered} view={view} resetVersion={resetVersion} autoRotate={autoRotate} onView={(next) => setManual({ key: centerKey, view: next })}
             onRoute={inspect} onReset={reset} descriptionId={instructions} />
           <p className={styles.instructions} id={instructions}>Drag or use arrow keys to rotate. Select a route to centre it.</p>
         </>
