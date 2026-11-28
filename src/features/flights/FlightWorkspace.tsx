@@ -1,6 +1,7 @@
 'use client'
 
 import dynamic from 'next/dynamic'
+import Image from 'next/image'
 import { useEffect, useRef, useState } from 'react'
 import { RibbonGlow } from '../checkout-activity/RibbonGlow'
 import { FlightIntake } from './FlightIntake'
@@ -57,6 +58,7 @@ export function FlightWorkspace() {
         </filter>
       </svg>
       <header className={styles.header}>
+        <Image src="/icon.svg" alt="" width={32} height={32} unoptimized loading="eager" />
         <span className={styles.wordmark}>hidn<span>.</span></span>
       </header>
       <main className={styles.main} ref={main} tabIndex={-1}>

@@ -31,15 +31,18 @@
 .header {
   display: flex;
   align-items: center;
+  gap: .55rem;
   width: min(75rem, calc(100% - 2 * clamp(1.125rem, 3vw, 2.5rem)));
   min-height: 4.25rem;
   margin-inline: auto;
 }
 
 .wordmark {
-  font-size: 1.75rem;
-  font-weight: 740;
-  letter-spacing: -0.04em;
+  font-family: var(--font-hidn-wordmark), var(--font-geist-sans), sans-serif;
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -.04em;
+  line-height: 1;
 }
 
 .wordmark span { color: var(--flight-accent); }
