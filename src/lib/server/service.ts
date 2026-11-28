@@ -254,9 +254,15 @@ export function createSessionService({
         return launch(id, () => agent.startVerify({ cartRef: record.cartRef! }), after)
       } else {
         const { cart } = update.result
-        session.result = verifyCheckout({
-          baseline: record.cart!, approved: session.approved!, fresh: cart, appliedAt: record.appliedAt!,
-        })
+        try {
+          session.result = verifyCheckout({
+            baseline: record.cart!, approved: session.approved!, fresh: cart, appliedAt: record.appliedAt!,
+          })
+        } catch {
+          // A read too malformed to compare must still end the session.
+          fail(record, providerError('The fresh read could not be understood. Check the cart.'))
+          return commit(record, after)
+        }
         session.stage = session.result.status
         const known = new Set(session.evidence.map((e) => e.id))
         for (const entry of cart.evidence) {

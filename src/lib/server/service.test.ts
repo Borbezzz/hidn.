@@ -295,3 +295,27 @@ test('a run whose adapter disappeared closes after the deadline', async () => {
   context.advance(61_000)
   assert.equal((await context.service.sync(OWNER, session.id)).session.stage, 'failed')
 })
+
+for (const [name, change] of [
+  ['no cart', (r: Record<string, unknown>) => delete r.cart],
+  ['no evidence list', (r: Record<string, unknown>) => delete (r.cart as Record<string, unknown>).evidence],
+  ['no order summary', (r: Record<string, unknown>) => delete (r.cart as Record<string, unknown>).snapshot],
+] as const) {
+  test(`a verification with ${name} ends unverified instead of sticking`, async () => {
+    const done = await runToEnd(
+      await readySession(setupWith((a) => ({
+        ...a,
+        read: async (handle) => {
+          const update = await a.read(handle)
+          if (update.status === 'completed' && update.result.phase === 'verify') {
+            change(update.result as unknown as Record<string, unknown>)
+          }
+          return update
+        },
+      }))),
+    )
+    assert.equal(done.session.stage, 'unverified')
+    assert.equal(done.session.result?.verifiedSavingsMinor, null)
+    valid(done)
+  })
+}
