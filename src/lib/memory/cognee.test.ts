@@ -154,7 +154,7 @@ test('recall drops malformed or undated records and extra fields', async () => {
   const good = await uploaded(observation)
   const prefix = good.slice(0, good.indexOf('{'))
   const line = (value: unknown) => prefix + JSON.stringify(value)
-  const { observedAt: _, ...undated } = observation
+  const undated = { ...observation, observedAt: undefined }
   const { memory } = setup(() =>
     chunks(
       'shop.example shows Delivery protection, seen 2026-11-20',
