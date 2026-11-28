@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { RibbonGlow } from '../checkout-activity/RibbonGlow'
 import { FlightIntake } from './FlightIntake'
 import { FlightTrace } from './FlightTrace'
@@ -100,15 +100,22 @@ export function FlightWorkspace() {
               <div hidden={step !== 'comparison'}>
                 {journey.results.length > 1 && (
                   <nav aria-label="Itinerary legs" className={styles.legs}>
-                    {journey.itinerary.requests.map((request, index) => (
-                      <button type="button" key={index} aria-pressed={index === activeLeg}
-                        onClick={() => {
-                          if (index !== activeLeg) transitionFlight(() => setJourney({ ...journey, activeLeg: index }))
-                        }}>
-                        <span className={styles.legNumber}>Leg {index + 1}</span>
-                        {request.destination || 'Linked flight'}
-                      </button>
-                    ))}
+                    <div className={styles.legTrack} style={{
+                      '--leg-count': journey.itinerary.requests.length,
+                      '--active-leg': activeLeg,
+                    } as CSSProperties}>
+                      {journey.itinerary.requests.map((request, index) => (
+                        <button type="button" key={index} aria-pressed={index === activeLeg}
+                          onClick={() => {
+                            if (index !== activeLeg) setJourney({ ...journey, activeLeg: index })
+                          }}>
+                          <span>
+                            <span className={styles.legNumber}>Leg {index + 1}</span>{' '}
+                            {request.destination || 'Linked flight'}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                   </nav>
                 )}
                 {journey.results.map((options, index) => (
