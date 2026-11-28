@@ -27,7 +27,7 @@ const percentage = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFra
 const flightColors = { required: '#49cba2', addon: '#f2c969', extra: '#fb8780' }
 type Layer = { optionId: string; expenseId: string }
 type PointerStart = Layer & { pointerId: number; x: number; y: number; target: HTMLButtonElement }
-type Drag = Layer & { x: number; y: number; over: boolean }
+type Drag = Layer & { over: boolean }
 
 const narrowComparison = '(max-width: 66rem)'
 function subscribeToWidth(onChange: () => void) {
@@ -164,6 +164,7 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
   const pointer = useRef<PointerStart | null>(null)
   const skipClick = useRef(false)
   const tray = useRef<HTMLDivElement>(null)
+  const dragLabel = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const headingId = useId()
@@ -270,8 +271,13 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
     if (active?.pointerId !== event.pointerId) return
     if (Math.hypot(event.clientX - active.x, event.clientY - active.y) < 8 && !skipClick.current) return
     skipClick.current = true
-    setDrag({ optionId: active.optionId, expenseId: active.expenseId,
-      x: event.clientX, y: event.clientY, over: Boolean(overTray(event.clientX, event.clientY)) })
+    const over = Boolean(overTray(event.clientX, event.clientY))
+    const labelStyle = dragLabel.current?.style
+    if (labelStyle) {
+      labelStyle.left = `clamp(5rem, ${event.clientX}px, 100% - 5rem)`
+      labelStyle.top = `${Math.max(55, event.clientY)}px`
+    }
+    setDrag((current) => current?.over === over ? current : { optionId: active.optionId, expenseId: active.expenseId, over })
   }
 
   function finishDrag(event: PointerEvent<HTMLButtonElement>, option: FlightOption, expense: Expense) {
@@ -295,16 +301,17 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
 
   const inspection = fare && activeExpense && (
     <div className={`${styles.inspection}${narrow && !detail ? ' flight-glass-panel' : ''}`}>
-      <FlightEvidence fare={fare} expense={activeExpense} mode={mode} />
-      <div className={styles.inspectionActions}>
-        {!detail && activeExpense.removable && activeExpense.amountMinor > 0 && !activeRemoved && (
-          <button type="button" className={styles.removeButton} onClick={() => removeExpense(fare, activeExpense)}>
-            Remove {activeExpense.label.toLowerCase()} from plan
-          </button>
-        )}
-        {activeRemoved && <p className={styles.removedNote} role="status">Removed from your plan</p>}
-        <button type="button" className={styles.back} onClick={closeEvidence}>Close evidence</button>
-      </div>
+      <FlightEvidence fare={fare} expense={activeExpense} mode={mode}>
+        <div className={styles.inspectionActions}>
+          {!detail && activeExpense.removable && activeExpense.amountMinor > 0 && !activeRemoved && (
+            <button type="button" className={styles.removeButton} onClick={() => removeExpense(fare, activeExpense)}>
+              Remove {activeExpense.label.toLowerCase()} from plan
+            </button>
+          )}
+          {activeRemoved && <p className={styles.removedNote} role="status">Removed from your plan</p>}
+          <button type="button" className={styles.back} onClick={closeEvidence}>Close evidence</button>
+        </div>
+      </FlightEvidence>
     </div>
   )
 
@@ -356,15 +363,6 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
                   <li data-tone="extra">Extra</li>
                 </ul>
               </div>
-              {removableFares.length > 0 && (
-                <div className={styles.tray} data-dragging={Boolean(drag)} data-over={Boolean(drag?.over)} ref={tray}>
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                    <path d="M4 7h16m-14 0 1 13h10l1-13m-9 0V4h6v3m-5 4v5m4-5v5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                  {drag?.over ? 'Release to remove' : canRemove
-                    ? 'Drag a layer here to remove it' : 'All optional layers removed'}
-                </div>
-              )}
               <div className={styles.chart}>
                 <ul className={styles.options} aria-label="Fare towers"
                   style={{ '--stack-frame': `${frame}px`, '--tower-count': prices.length } as CSSProperties}>
@@ -451,6 +449,15 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
                     )
                   })}
                 </ul>
+                {removableFares.length > 0 && (
+                  <div ref={tray} className={styles.tray} data-dragging={Boolean(drag)} data-over={Boolean(drag?.over)}
+                    data-available={canRemove} role="img" aria-label={canRemove ? 'Trash drop target for optional layers' : 'All optional layers removed'}>
+                    <span className={styles.trayHint} aria-hidden="true">{drag?.over ? 'Release to delete' : 'Drag here to delete'}</span>
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                      <path d="M4 7h16m-14 0 1 13h10l1-13m-9 0V4h6v3m-5 4v5m4-5v5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </div>
+                )}
               </div>
             </>
           )}
@@ -480,10 +487,7 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
           )}
         </aside>
       </div>
-      {drag && draggedExpense && (
-        <div className={styles.dragLabel} style={{ left: `clamp(5rem, ${drag.x}px, 100% - 5rem)`, top: Math.max(55, drag.y) }}
-          aria-hidden="true">{draggedExpense.label}</div>
-      )}
+      <div ref={dragLabel} className={styles.dragLabel} hidden={!draggedExpense} aria-hidden="true">{draggedExpense?.label}</div>
     </section>
   )
 }

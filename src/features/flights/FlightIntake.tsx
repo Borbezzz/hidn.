@@ -11,6 +11,7 @@ const fareClasses = ['Economy', 'Premium economy', 'Business', 'First'] satisfie
 const seats = ['Any seat', 'Window', 'Aisle'] satisfies FlightRequest['seat'][]
 const bags = ['Personal item', 'Cabin bag', 'Checked bag'] satisfies FlightRequest['baggage'][]
 const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+const promptPlaceholder = 'Describe your flights or paste a flight link'
 const routeFields = { origin: 'From', destination: 'To', departure: 'Departure', returnDate: 'Return date' }
 const dateFields = ['departure', 'returnDate'] as const
 const routeKeys = ['origin', 'destination', ...dateFields] as const
@@ -148,9 +149,9 @@ export function FlightIntake({ initialItinerary, onSearch }: {
           review(prompt)
         }}>
           <label className={styles.srOnly} htmlFor="flight-prompt">Describe your flight</label>
-          <div className={styles.promptField} data-value={prompt}>
+          <div className={styles.promptField} data-value={prompt || promptPlaceholder} data-line-break={prompt.includes('\n') || undefined}>
             <textarea id="flight-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)}
-              rows={1} placeholder="Describe your flights or paste a flight link" autoComplete="off"
+              rows={1} placeholder={promptPlaceholder} autoComplete="off"
               onKeyDown={(event) => {
                 if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
                 event.preventDefault()

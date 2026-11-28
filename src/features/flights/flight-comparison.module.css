@@ -95,7 +95,7 @@
   list-style: none;
 }
 
-.options:has(.tower:only-child) { width: min(72%, 26rem); }
+.chart:has(.tower:only-child) { width: min(72%, 26rem); }
 
 .tower {
   position: relative;
@@ -104,6 +104,8 @@
   grid-row: span 3;
   min-width: 0;
 }
+
+.fareHead { display: flex; flex-direction: column; }
 
 .fareHead h3 {
   margin: 0;
@@ -122,7 +124,8 @@
 
 .fareHead .fareTotal {
   display: grid;
-  margin-top: 0.22rem;
+  margin-top: auto;
+  padding-top: 0.22rem;
 }
 
 .fareTotal strong {
@@ -213,27 +216,40 @@
 .removedNote { margin: 0; color: var(--fare-muted); font-size: 0.82rem; }
 
 .tray {
+  --trash-size: 2.75rem;
   position: sticky;
-  top: 0.5rem;
+  bottom: 0.75rem;
   z-index: 1;
-  display: flex;
-  min-height: 3.25rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--trash-size);
   align-items: center;
-  justify-content: center;
-  gap: 0.55rem;
-  margin-block-start: 0.8rem;
-  padding: 0.35rem 0.6rem;
-  border-radius: 0.86rem;
-  background: radial-gradient(ellipse at 50% 115%, #b44f5c3d, transparent 77%), #271b31;
+  justify-items: center;
+  width: var(--trash-size);
+  height: var(--trash-size);
+  margin-block-start: 0.5rem;
+  margin-inline-start: auto;
+  overflow: hidden;
+  border-radius: 0.65rem;
+  background: #271b31;
   color: #ffc1be;
-  font-size: 0.83rem;
-  text-align: center;
-  transition: background 160ms, box-shadow 160ms;
+  transition: width 160ms ease-out, background 160ms, box-shadow 160ms;
+}
+
+.tray[data-available='false'] { opacity: .45; }
+
+.trayHint {
+  justify-self: end;
+  visibility: hidden;
+  white-space: nowrap;
+  font-size: 0.8rem;
 }
 
 .tray[data-dragging='true'] {
+  width: 10.5rem;
   box-shadow: inset 0 -2px 0 #f2908b;
 }
+
+.tray[data-dragging='true'] .trayHint { visibility: visible; }
 
 .tray[data-over='true'] {
   background: radial-gradient(ellipse at 50% 115%, #f766708a, #572239c9 80%);
@@ -258,7 +274,7 @@
   align-items: center;
   justify-content: space-between;
   gap: .25rem .65rem;
-  margin-top: .4rem;
+  margin: -.3rem 0 .65rem;
 }
 
 .inspectionActions .back { margin-inline-start: auto; }
@@ -394,7 +410,8 @@
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .routeHero[data-map='true'] { grid-template-columns: minmax(0, 1fr); gap: .85rem; }
   .rail { position: relative; top: auto; }
-  .options, .options:has(.tower:only-child) { grid-template-columns: minmax(0, 1fr); width: 100%; gap: 1.3rem; }
+  .chart:has(.tower:only-child) { width: 100%; }
+  .options { grid-template-columns: minmax(0, 1fr); gap: 1.3rem; }
   .tower { grid-template-rows: auto; grid-row: auto; }
   .fareFoot .inspection {
     max-width: 28rem;

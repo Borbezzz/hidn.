@@ -1,5 +1,5 @@
 import Image from 'next/image'
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import type { Expense } from '../../lib/contracts'
 import { flightChargeTone, formatFlightMoney, type FlightOption } from './flight-data'
 import type { FlightSearchMode } from './flight-search'
@@ -37,7 +37,12 @@ function captureFor(fare: FlightOption, expense: Expense, demo: boolean) {
   return demo && !evidence ? `/flight-evidence/${fare.id}.webp` : imageSource(evidence?.imageUrl)
 }
 
-export function FlightEvidence({ fare, expense, mode }: { fare: FlightOption; expense: Expense; mode: FlightSearchMode }) {
+export function FlightEvidence({ fare, expense, mode, children }: {
+  fare: FlightOption
+  expense: Expense
+  mode: FlightSearchMode
+  children: ReactNode
+}) {
   const [failedImage, setFailedImage] = useState<string>()
   const viewer = useRef<HTMLDialogElement>(null)
   const demo = mode === 'demo' && !fare.capturedFare
@@ -61,6 +66,7 @@ export function FlightEvidence({ fare, expense, mode }: { fare: FlightOption; ex
         <h2>{expense.label}</h2>
         <p>{amount}<span data-tone={tone}>{category}</span></p>
       </div>
+      {children}
       <figure className={styles.figure}>
         {image && (
           <button type="button" className={styles.frame} data-demo={demo} aria-label={`Enlarge ${sourceName} screenshot`}
