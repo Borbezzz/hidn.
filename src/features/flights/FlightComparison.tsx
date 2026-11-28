@@ -4,6 +4,8 @@ import dynamic from 'next/dynamic'
 import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import type { Expense, SceneView } from '../../lib/contracts'
 import { FlightEvidence } from './FlightEvidence'
+import { FlightRouteMap } from './FlightRouteMap'
+import type { FlightMapLeg } from './flight-route-map'
 import { flightLayerKey, flightTotal } from './flight-comparison'
 import { flightChargeTone, formatFlightMoney, type FlightOption, type FlightRequest } from './flight-data'
 import type { FlightSearchMode } from './flight-search'
@@ -66,10 +68,12 @@ function Breakdown({ fare, selectedId, removeIds, onSelect, onClose }: {
   )
 }
 
-export function FlightComparison({ request, options, mode, active = true, onBack }: {
+export function FlightComparison({ request, options, mode, mapLegs, legIndex, active = true, onBack }: {
   request: FlightRequest
   options: readonly FlightOption[]
   mode: FlightSearchMode
+  mapLegs: readonly FlightMapLeg[]
+  legIndex: number
   active?: boolean
   onBack: () => void
 }) {
@@ -82,6 +86,7 @@ export function FlightComparison({ request, options, mode, active = true, onBack
   const [hoveredTotal, setHoveredTotal] = useState<string | null>(null)
   const [focusedTotal, setFocusedTotal] = useState<string | null>(null)
   const [pinnedTotal, setPinnedTotal] = useState<string | null>(null)
+  const [focusedFare, setFocusedFare] = useState<string | null>(null)
   const pointer = useRef<PointerStart | null>(null)
   const skipClick = useRef(false)
   const tray = useRef<HTMLDivElement>(null)
@@ -212,6 +217,9 @@ export function FlightComparison({ request, options, mode, active = true, onBack
         </p>
       </header>
 
+      {!detail && <FlightRouteMap legs={mapLegs} activeLeg={legIndex}
+        activeOptionId={focusedFare ?? hoveredTotal ?? selected?.optionId ?? pinnedTotal ?? null} />}
+
       <div className={styles.workspace}>
         <div className={styles.main}>
           {detail ? (
@@ -249,7 +257,10 @@ export function FlightComparison({ request, options, mode, active = true, onBack
                     ? formatFlightMoney(Math.round(request.timeValuePerHour * 100 * option.layoverMinutes / 60))
                     : null
                   return (
-                    <li key={option.id} className={styles.tower} data-dragging={drag?.optionId === option.id}>
+                    <li key={option.id} className={styles.tower} data-dragging={drag?.optionId === option.id}
+                      onFocus={() => setFocusedFare(option.id)} onBlur={(event) => {
+                        if (!event.currentTarget.contains(event.relatedTarget)) setFocusedFare(null)
+                      }}>
                       <header className={styles.fareHead}>
                         <h3>{option.airline}</h3>
                         {!demo && option.sourceName && <p>{option.sourceName}</p>}

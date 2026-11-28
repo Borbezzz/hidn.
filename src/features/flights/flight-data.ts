@@ -30,6 +30,8 @@ export type FlightChargeEvidence = {
   annotation?: string
 }
 
+export type FlightRouteLeg = { origin: string; destination: string; stops?: number }
+
 export type FlightOption = {
   id: string
   airline: string
@@ -46,6 +48,7 @@ export type FlightOption = {
   sourceUrl?: string
   sourceName?: string
   stops?: number
+  routeLegs?: readonly FlightRouteLeg[]
   layoverMinutes?: number
   evidence?: Record<string, FlightChargeEvidence>
 }

@@ -1,0 +1,115 @@
+.routes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem);
+  align-items: stretch;
+  margin-block-end: clamp(1.25rem, 4vw, 2rem);
+  overflow: hidden;
+  border-radius: 12px;
+  background: #fff;
+  color: #18212d;
+  color-scheme: light;
+}
+
+.routes:not(:has(.map)) { grid-template-columns: 1fr; }
+
+.map {
+  display: block;
+  width: 100%;
+  max-height: 21rem;
+  min-width: 0;
+  align-self: center;
+}
+
+.caption {
+  padding: clamp(.85rem, 2vw, 1.4rem);
+  border-inline-start: 1px solid #d9dfe5;
+  background: #f7f9fb;
+}
+
+.caption h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.caption p {
+  margin: .75rem 0 0;
+  color: #4b5868;
+  font-size: .8rem;
+}
+
+.legend {
+  display: grid;
+  gap: .25rem;
+  margin: .7rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legend li {
+  display: grid;
+  grid-template-columns: 1.1rem minmax(0, 1fr);
+  gap: .5rem;
+  align-items: baseline;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: .3rem .4rem;
+  font-size: .8rem;
+  overflow-wrap: anywhere;
+}
+
+.legend li[data-highlighted='true'] {
+  border-color: #a1afbe;
+  background: #fff;
+}
+
+.routeMeta {
+  display: block;
+  color: #4b5868;
+  font-size: .75rem;
+}
+
+.routeMeta:empty { display: none; }
+
+.routeSwatch {
+  display: inline-block;
+  border-block-start: 3px dotted var(--route-colour);
+  width: 1rem;
+  align-self: start;
+  margin-block-start: .42rem;
+}
+
+.routeSwatch[data-unmapped='true'] { visibility: hidden; }
+
+.routeHalo,
+.routePath {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.routeHalo { stroke: #fff; stroke-width: 4.5px; }
+.routePath { stroke: var(--route-colour); stroke-width: 2.8px; stroke-dasharray: .5 5.5; }
+.map [data-highlighted='true'] .routePath { stroke-width: 3.5px; }
+.map [data-muted='true'] { opacity: .36; }
+.endpoint { stroke: #fff; stroke-width: 1.2px; vector-effect: non-scaling-stroke; }
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+  .routes { grid-template-columns: 1fr; }
+  .caption { border-inline-start: 0; border-block-start: 1px solid #d9dfe5; }
+  .routes:not(:has(.map)) .caption { border-block-start: 0; }
+  .legend { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); }
+  .routeHalo { stroke-width: 3.5px; }
+  .routePath { stroke-width: 2.2px; stroke-dasharray: .5 4; }
+}

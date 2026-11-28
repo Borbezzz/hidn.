@@ -132,6 +132,10 @@ export async function findProviderFares(request: FlightRequest, signal: AbortSig
     return [{
       id: `provider-${index + 1}`, airline: carrier, sourceName: 'Skiplagged', sourceUrl: deepLink,
       departureTime: showTime(departure.dateTime), arrivalTime: showTime(arrival.dateTime), duration,
+      routeLegs: [
+        { origin: departure.airport, destination: arrival.airport, stops: layovers },
+        ...(returnFlight ? [{ origin: returnFlight.departure.airport, destination: returnFlight.arrival.airport, stops: returnFlight.layovers }] : []),
+      ],
       stops, layoverMinutes: stops === 0 ? 0 : undefined, currency: price.currency,
       agentNote: `${route}. The fare is an indicative GBP conversion. The booking site sets the final price.${unavailable}`,
       expenses: [{ id: 'fare', label: 'Quoted fare', kind: 'item', amountMinor, removable: false, evidenceIds: ['fare'] }],
