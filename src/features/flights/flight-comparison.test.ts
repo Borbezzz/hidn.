@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { flightLayerKey, flightTotal, rankFlightOptions, rememberComparedFare } from './flight-comparison.ts'
+import { flightLayerKey, flightTotal, rankFlightOptions, toggleComparedFare } from './flight-comparison.ts'
 import { flightOptions, sampleFlightOptions } from './flight-data.ts'
 import { flightStackFrame, flightStackScale, layoutFlightStack } from './flight-stack.ts'
 
@@ -17,15 +17,22 @@ test('deducts only removed charges from the selected fare', () => {
   assert.equal(flightTotal(flightOptions[1].expenses), 12000)
 })
 
-test('ranks projected fare totals within each currency and keeps the last three compared fares', () => {
+test('ranks projected fare totals within each currency', () => {
   const ranked = rankFlightOptions([
     ...flightOptions,
     { ...flightOptions[0], id: 'dollars', currency: 'USD' },
   ], { aster: ['bag'] })
   assert.deepEqual(ranked.map(({ option, total }) => [option.id, total]),
     [['aster', 10100], ['daylight', 12000], ['northline', 12600], ['dollars', 12900]])
-  assert.deepEqual(rememberComparedFare(['aster', 'daylight', 'northline'], 'northline'), ['northline', 'aster', 'daylight'])
-  assert.deepEqual(rememberComparedFare(['northline', 'aster', 'daylight'], 'dollars'), ['dollars', 'northline', 'aster'])
+})
+
+test('checks and unchecks fares without displacing a checked fare at the limit', () => {
+  const checked = ['aster', 'daylight', 'northline']
+  assert.deepEqual(toggleComparedFare([], 'aster'), ['aster'])
+  assert.deepEqual(toggleComparedFare(checked, 'dollars'), checked)
+  const remaining = toggleComparedFare(checked, 'daylight')
+  assert.deepEqual(remaining, ['aster', 'northline'])
+  assert.deepEqual(toggleComparedFare(remaining, 'dollars'), ['aster', 'northline', 'dollars'])
 })
 
 test('both demo legs keep the cabin bag and two suitcases after removing the extras', () => {

@@ -8,7 +8,7 @@ import { FlightEvidence } from './FlightEvidence'
 import { FlightRouteMap } from './FlightRouteMap'
 import { FlightSlab } from './FlightSlab'
 import type { FlightMapLeg } from './flight-route-map'
-import { flightLayerKey, flightTotal, maxFlightComparisonTowers, rankFlightOptions, rememberComparedFare } from './flight-comparison'
+import { flightLayerKey, flightTotal, maxFlightComparisonTowers, rankFlightOptions, toggleComparedFare } from './flight-comparison'
 import { flightChargeTone, formatFlightMoney, type FlightOption, type FlightRequest } from './flight-data'
 import type { FlightSearchMode } from './flight-search'
 import { transitionFlight } from './flight-motion'
@@ -43,9 +43,12 @@ function tripDay(value: string) {
   return Number.isNaN(date.getTime()) ? value : dateFormat.format(date)
 }
 
-function FlightTreemap({ layers, amount }: {
+function FlightTreemap({ layers, amount, highlightedId, onHover, onSelect }: {
   layers: SceneLayer[]
   amount: (expense: Expense) => string
+  highlightedId: string | null
+  onHover: (id: string | null) => void
+  onSelect: (id: string) => void
 }) {
   const size = 196
   const inset = 14
@@ -70,13 +73,15 @@ function FlightTreemap({ layers, amount }: {
     <svg className={styles.treemap} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
       {tiles.map(({ expense, x, y, width: w, height: h }) => (
         <rect key={expense.id} x={x - w / 2 + 1} y={y + offset - h / 2 + 1}
-          width={Math.max(0, w - 2)} height={Math.max(0, h - 2)} rx="2" fill={flightColors[flightChargeTone(expense)]} />
+          width={Math.max(0, w - 2)} height={Math.max(0, h - 2)} rx="2" fill={flightColors[flightChargeTone(expense)]}
+          data-chip={expense.id} data-highlighted={highlightedId === expense.id}
+          onPointerEnter={() => onHover(expense.id)} onPointerLeave={() => onHover(null)} onClick={() => onSelect(expense.id)} />
       ))}
       {callouts.map(({ expense, price, x, y }, index) => {
         const startY = y + offset
         const endY = (height - (callouts.length - 1) * 46) / 2 + index * 46
         return (
-          <g key={expense.id} data-leader="">
+          <g key={expense.id} data-leader="" data-highlighted={highlightedId === expense.id}>
             <path d={`M ${x} ${startY} H 216 L 231 ${endY} H 239`} />
             <circle cx={x} cy={startY} r="2" />
             <foreignObject x="244" y={endY - 22} width="132" height="44">
@@ -125,7 +130,7 @@ function Breakdown({ fare, selectedId, removeIds, onSelect, onClose }: {
     <section className={`${styles.breakdown} flight-glass-panel`} aria-label="Price breakdown">
       <div className={styles.breakdownHead}>
         <h2 ref={heading} tabIndex={-1}>{fare.airline} price breakdown</h2>
-        <button type="button" className={styles.secondary} onClick={() => {
+        <button type="button" className={`${styles.glassAction} flight-glass-panel`} onClick={() => {
           if (view === 'stack') onClose()
           else {
             setReturning(true)
@@ -138,7 +143,9 @@ function Breakdown({ fare, selectedId, removeIds, onSelect, onClose }: {
         presentation={{
           color: (expense) => flightColors[flightChargeTone(expense)],
           label: amount,
-          treemap: (layers) => <FlightTreemap layers={layers} amount={amount} />,
+          treemap: (layers, highlightedId, onHover) => (
+            <FlightTreemap layers={layers} amount={amount} highlightedId={highlightedId} onHover={onHover} onSelect={onSelect} />
+          ),
         }} />
       {settledView === 'treemap' && <p>Tile area shows each positive charge’s share of the total.</p>}
     </section>
@@ -156,8 +163,8 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
 }) {
   const [selected, setSelected] = useState<Layer | null>(null)
   const [drafts, setDrafts] = useState<Record<string, string[]>>({})
-  const [compared, setCompared] = useState<readonly string[] | null>(null)
-  const [primaryId, setPrimaryId] = useState<string | null>(null)
+  const [comparedIds, setComparedIds] = useState<readonly string[]>([])
+  const [expandedId, setExpandedId] = useState<string | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const [breakdown, setBreakdown] = useState<string | null>(null)
   const narrow = useSyncExternalStore(subscribeToWidth, isNarrowComparison, isWideOnServer)
@@ -183,8 +190,6 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
   const sourceLabel = demo ? 'Sample fares' : 'Live search'
   const baseline = rankFlightOptions(options)
   const ranked = rankFlightOptions(options, drafts)
-  const defaults = demo ? baseline.filter(({ option }) => !option.capturedFare) : baseline
-  const comparedIds = compared ?? defaults.slice(0, maxFlightComparisonTowers).map(({ option }) => option.id)
   const prices = baseline.filter(({ option }) => comparedIds.includes(option.id))
     .map(({ option }) => ({ option, total: flightTotal(option.expenses, drafts[option.id]) }))
   const removableFares = prices.filter(({ option }) => option.expenses.some(({ removable, amountMinor }) => removable && amountMinor > 0))
@@ -200,17 +205,22 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
   const departure = request.departure || options[0]?.departureDate
   const returnDate = request.returnDate || (request.flightUrl ? options[0]?.returnDate : undefined)
 
-  function selectLayer(optionId: string, expenseId?: string) {
-    setCompared((current) => rememberComparedFare(current ?? comparedIds, optionId))
-    setPrimaryId(optionId)
-    setSelected(expenseId ? { optionId, expenseId } : null)
+  function selectLayer(optionId: string, expenseId: string) {
+    setExpandedId(optionId)
+    setSelected({ optionId, expenseId })
   }
 
-  function selectFare(option: FlightOption) {
-    setBreakdown(null)
-    const expense = option.expenses.find(({ id }) => !drafts[option.id]?.includes(id))
-    selectLayer(option.id, expense?.id)
-    if (narrow && expense) focusLayer(option.id, expense.id, false, true)
+  function toggleStack(optionId: string) {
+    setExpandedId((current) => current === optionId ? null : optionId)
+    setSelected(null)
+  }
+
+  function checkFare(optionId: string) {
+    setComparedIds((current) => toggleComparedFare(current, optionId))
+    if (expandedId === optionId) {
+      setExpandedId(null)
+      setSelected(null)
+    }
   }
 
   function focusLayer(optionId: string, expenseId: string, removed = false, scroll = false) {
@@ -294,8 +304,9 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
   function closeBreakdown(option: FlightOption) {
     transitionFlight(() => {
       setBreakdown(null)
-      const expense = option.expenses.find(({ id }) => id === selected?.expenseId) ?? option.expenses[0]
-      if (expense) focusLayer(option.id, expense.id, Boolean(drafts[option.id]?.includes(expense.id)))
+      requestAnimationFrame(() => root.current?.querySelector<HTMLButtonElement>(
+        `[data-breakdown-action="${CSS.escape(option.id)}"]`,
+      )?.focus())
     })
   }
 
@@ -340,11 +351,43 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
                 {' · '}{request.travellers} {request.travellers === 1 ? 'traveller' : 'travellers'}</>}
             </p>
           </div>
-          {!detail && <FlightRouteMap legs={mapLegs} activeLeg={legIndex} activeOptionId={primaryId} />}
+          {!detail && <FlightRouteMap legs={mapLegs} activeLeg={legIndex} activeOptionId={expandedId} />}
         </div>
       </header>
 
-      <div className={styles.workspace}>
+      <div className={styles.workspace} data-breakdown={Boolean(detail)}>
+        {(!detail || inspection) && (
+          <aside className={`${styles.rail} flight-glass-panel`} aria-label="Fares and evidence">
+            {(!narrow || detail) && inspection}
+            {!detail && (
+              <section className={styles.farePicker} aria-label="Available fares">
+                <h2>Choose fares</h2>
+                <p id={`${headingId}-choices`} role="status">
+                  {comparedIds.length} of {maxFlightComparisonTowers} selected
+                  {currencies.size > 1 ? ' · Grouped by currency' : ''}
+                </p>
+                <ul className={styles.fareList}>
+                  {ranked.map(({ option, total }) => {
+                    const checked = comparedIds.includes(option.id)
+                    return (
+                      <li key={option.id}>
+                        <label className={styles.fareChoice}>
+                          <input type="checkbox" checked={checked} onChange={() => checkFare(option.id)}
+                            disabled={!checked && comparedIds.length >= maxFlightComparisonTowers}
+                            aria-describedby={`${headingId}-choices`} />
+                          <strong>{option.airline}</strong>
+                          <span className={styles.listPrice}>{formatFlightMoney(total, option.currency)}</span>
+                          <small>{option.capturedFare ? `${option.sourceName} capture · ` : demo ? 'Sample checkout · '
+                            : option.sourceName && option.sourceName !== option.airline ? `${option.sourceName} · ` : ''}{option.departureTime} – {option.arrivalTime}</small>
+                        </label>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
+            )}
+          </aside>
+        )}
         <div className={styles.main}>
           {detail ? (
             <Breakdown key={detail.id} fare={detail} removeIds={drafts[detail.id] ?? noRemovals}
@@ -357,13 +400,13 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
                   <h2>{options.length === 1 ? 'Sourced fare' : 'Compare fares'}</h2>
                   {canCompare && <p className={styles.priceReadout}>Stack height shows the total. Differences use the lowest fare shown.</p>}
                 </div>
-                <ul className={styles.legend} aria-label="Price layer categories">
+                {prices.length > 0 && <ul className={styles.legend} aria-label="Price layer categories">
                   <li data-tone="required">Required</li>
                   <li data-tone="addon">Add-on</li>
                   <li data-tone="extra">Extra</li>
-                </ul>
+                </ul>}
               </div>
-              <div className={styles.chart}>
+              {prices.length ? <div className={styles.chart}>
                 <ul className={styles.options} aria-label="Fare towers"
                   style={{ '--stack-frame': `${frame}px`, '--tower-count': prices.length } as CSSProperties}>
                   {prices.map(({ option, total }) => {
@@ -372,6 +415,8 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
                     const stack = layoutFlightStack(option.expenses, flightStackScale(options, option), frame, removed)
                     const savings = flightTotal(option.expenses) - total
                     const difference = total - lowestTotal
+                    const expanded = expandedId === option.id
+                    const detailsId = `${headingId}-${option.id}-details`
                     const totalLabel = savings ? 'Projected' : option.capturedFare ? 'Captured fare' : demo ? 'Sample per traveller'
                       : layers.some((expense) => expense.removable) ? 'Fare + observed add-ons'
                         : 'Shown total'
@@ -379,14 +424,13 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
                       ? formatFlightMoney(Math.round(request.timeValuePerHour * 100 * option.layoverMinutes / 60))
                       : null
                     return (
-                      <li key={option.id} className={styles.tower}>
+                      <li key={option.id} className={styles.tower} data-expanded={expanded}>
                         <header className={styles.fareHead}>
-                          <h3>{option.airline}</h3>
-                          {(!demo || option.capturedFare) && option.sourceName && <p>{option.sourceName}</p>}
+                          <h3><button type="button" className={styles.towerToggle} aria-expanded={expanded}
+                            aria-controls={detailsId} onClick={() => toggleStack(option.id)}>{option.airline}<span aria-hidden="true">›</span></button></h3>
                           {option.departureDate && <p>{tripDay(option.departureDate)}
                             {option.returnDate && ` – ${tripDay(option.returnDate)}`}</p>}
                           <p>{option.departureTime} – {option.arrivalTime} · {option.duration}</p>
-                          {option.stops !== undefined && <p>{option.stops === 0 ? 'Direct' : `Up to ${option.stops} ${option.stops === 1 ? 'stop' : 'stops'} each way`}</p>}
                           <p className={styles.fareTotal} aria-live="polite">
                             <strong>{formatFlightMoney(total, option.currency)}</strong>
                             <span>{totalLabel}</span>
@@ -426,9 +470,14 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
                             )
                           })}
                         </div>
-                        <div className={styles.fareFoot}>
-                          <button type="button" className={styles.secondary} onClick={() => transitionFlight(() => setBreakdown(option.id))}
-                            aria-label={`View price breakdown for ${option.airline}`}>Price breakdown <span aria-hidden="true">↗</span></button>
+                        <div className={styles.fareFoot} id={detailsId}>
+                          {expanded && <div className={styles.stackDetails}>
+                            {(!demo || option.capturedFare) && option.sourceName && <p>{option.sourceName}</p>}
+                            {option.stops !== undefined && <p>{option.stops === 0 ? 'Direct' : `Up to ${option.stops} ${option.stops === 1 ? 'stop' : 'stops'} each way`}</p>}
+                            <button type="button" className={`${styles.glassAction} flight-glass-panel`} data-breakdown-action={option.id}
+                              onClick={() => transitionFlight(() => setBreakdown(option.id))}
+                              aria-label={`View price breakdown for ${option.airline}`}>Price breakdown <span aria-hidden="true">↗</span></button>
+                          </div>}
                           {savings > 0 && <p className={styles.savings}>{formatFlightMoney(-savings, option.currency)} vs original fare</p>}
                           {layoverPrice && <p className={styles.layover}>Longest stop · {layoverPrice} in travel time</p>}
                           {removed.length > 0 && (
@@ -458,34 +507,11 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
                     </svg>
                   </div>
                 )}
-              </div>
+              </div> : <p className={styles.emptyComparison}>Check a fare to see its stack.</p>}
             </>
           )}
         </div>
 
-        <aside className={`${styles.rail} flight-glass-panel`} aria-label="Fares and evidence">
-          {(!narrow || detail) && inspection}
-          <section className={styles.farePicker} aria-label="Available fares">
-            <h2>Available fares <span>{ranked.length}</span></h2>
-            <p>{currencies.size > 1 ? 'Cheapest first within each currency' : 'Cheapest first'}</p>
-            <ul className={styles.fareList}>
-              {ranked.map(({ option, total }) => (
-                <li key={option.id}>
-                  <button type="button" onClick={() => selectFare(option)} aria-pressed={primaryId === option.id}>
-                    <strong>{option.airline}</strong>
-                    <span className={styles.listPrice}>{formatFlightMoney(total, option.currency)}</span>
-                    <small>{option.capturedFare ? `${option.sourceName} capture · ` : demo ? 'Sample checkout · '
-                      : option.sourceName && option.sourceName !== option.airline ? `${option.sourceName} · ` : ''}{option.departureTime} – {option.arrivalTime}</small>
-                    {comparedIds.includes(option.id) && <small>{primaryId === option.id ? 'In focus' : 'In comparison'}</small>}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-          {!inspection && (
-            <p className={styles.findingsIntro}>Select a layer to see its source and how much it adds to the fare.</p>
-          )}
-        </aside>
       </div>
       <div ref={dragLabel} className={styles.dragLabel} hidden={!draggedExpense} aria-hidden="true">{draggedExpense?.label}</div>
     </section>

@@ -14,7 +14,11 @@
 
 .scene[data-flight='true'] :is(.viewport, .layers) { background: transparent; }
 .scene[data-flight='true'] .viewport { height: clamp(20rem, 42svh, 25rem); }
-.scene[data-flight='true'] .layers { padding-inline: 0; border-top: 0; }
+.scene[data-flight='true'] .layers {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, clamp(9rem, 16vw, 12rem)), 1fr));
+  padding-inline: 0;
+  border-top: 0;
+}
 .viewport[data-flat='true'] :is(.render, .note) { opacity: 0; pointer-events: none; }
 
 .render {
@@ -111,6 +115,11 @@
 .layer[aria-pressed='true'] {
   background: var(--hidn-panel, #181b21);
   box-shadow: inset 0 -2px 0 var(--hidn-focus, #9fc2ff);
+}
+
+.scene[data-flight='true'] .layer { padding: .45rem .6rem; border-radius: .65rem; box-shadow: none; }
+.scene[data-flight='true'] .layer:is(:hover, :focus-visible, [data-highlighted='true'], [aria-pressed='true']) {
+  background: var(--flight-control-glass);
 }
 
 .label {

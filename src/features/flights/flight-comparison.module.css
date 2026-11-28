@@ -45,12 +45,13 @@
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(14rem, 23vw, 19.25rem);
+  grid-template: 'main' / minmax(0, 1fr);
   align-items: start;
   gap: clamp(1rem, 2.5vw, 2.8rem);
 }
 
-.main { min-width: 0; }
+.workspace:has(.rail) { grid-template: 'main rail' / minmax(0, 1fr) clamp(14rem, 23vw, 19.25rem); }
+.main { grid-area: main; min-width: 0; }
 
 .boardHead h2, .breakdownHead h2, .farePicker h2 {
   margin: 0;
@@ -115,6 +116,25 @@
   overflow-wrap: anywhere;
 }
 
+.towerToggle {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: .4rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.towerToggle span { color: var(--fare-accent); }
+.towerToggle:is(:hover, :focus-visible, [aria-expanded='true']) { color: var(--fare-accent); }
+.towerToggle[aria-expanded='true'] span { rotate: 90deg; }
+.emptyComparison { margin-block: .75rem; color: var(--fare-muted); }
+
 .fareHead p, .layover, .removed {
   margin: 0.22rem 0 0;
   color: var(--fare-muted);
@@ -149,6 +169,10 @@
   align-self: start;
 }
 
+@media (min-width: 75rem), (max-width: 66rem) {
+  .tower[data-expanded='true'] .stack { --stack-shape: min(42%, 11rem); }
+}
+
 .layer {
   z-index: calc(1 + var(--level));
   cursor: pointer;
@@ -179,7 +203,7 @@
 
 .fareFoot { align-self: start; }
 
-.back, .secondary, .removeButton {
+.back, .glassAction, .removeButton {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
@@ -195,14 +219,25 @@
   text-align: center;
 }
 
-.secondary, .removeButton {
+.glassAction, .removeButton {
   padding-inline: 0.75rem;
   border-radius: 0.7rem;
-  background: var(--flight-control-glass);
 }
 
 .back:hover { text-decoration: underline; text-underline-offset: 0.2em; }
-.secondary:hover { background: #b9a5f62e; }
+.glassAction {
+  --flight-surface-tint: var(--flight-control-glass);
+  box-shadow: none;
+  color: var(--fare-ink);
+}
+.glassAction::after {
+  clip-path: inset(0 0 45%);
+  background: linear-gradient(160deg, #f5eeff24, transparent 55%);
+  box-shadow: inset 0 1px 1px #e6eeff40;
+}
+.glassAction:hover { --flight-surface-tint: linear-gradient(153deg, #e6ddff43, #8272b726 65%, #ad9af438); }
+.stackDetails { display: grid; justify-items: start; gap: .22rem; }
+.stackDetails p { margin: 0; color: var(--fare-muted); font-size: .8rem; }
 
 .removed {
   display: grid;
@@ -257,6 +292,7 @@
 }
 
 .rail {
+  grid-area: rail;
   position: sticky;
   top: 0.5rem;
   display: grid;
@@ -279,21 +315,13 @@
 
 .inspectionActions .back { margin-inline-start: auto; }
 
-.findingsIntro, .farePicker > p, .fareList small, .breakdown > p {
+.farePicker > p, .fareList small, .breakdown > p {
   color: var(--fare-muted);
   font-size: 0.86rem;
   line-height: 1.5;
 }
 
-.findingsIntro { margin: 0.4rem 0 0; }
-
-.farePicker h2 {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
-.farePicker h2 span, .listPrice {
+.listPrice {
   color: var(--fare-accent);
   font-family: var(--font-geist-mono), monospace;
   font-size: 0.85rem;
@@ -313,38 +341,34 @@
   scrollbar-width: thin;
   scrollbar-color: #a294cb75 transparent;
 }
-@media (prefers-reduced-motion: no-preference) {
-  :is(.back, .secondary, .removeButton, .fareList button) {
-    transition: background 150ms ease-out, scale 140ms ease-out;
-  }
-  :is(.back, .secondary, .removeButton, .fareList button):active { scale: .98; }
-}
 
-
-.fareList button {
+.fareChoice {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
   gap: 0.17rem 0.4rem;
   width: 100%;
   min-height: 3.25rem;
   padding: 0.45rem 0.6rem;
-  border: 0;
   border-radius: 0.58rem;
-  background: #17112555;
-  color: inherit;
-  text-align: start;
   cursor: pointer;
 }
 
-.fareList button:hover, .fareList button[aria-pressed='true'] { background: #b9a5f638; }
-.fareList button:focus-visible { outline: 1px solid var(--fare-accent); outline-offset: -2px; }
-.fareList button strong { font-size: 0.9rem; overflow-wrap: anywhere; }
-.fareList small { font-size: 0.7rem; }
-.fareList small:nth-child(4) { color: var(--fare-accent); text-align: end; }
+.fareChoice:is(:hover, :has(:checked)):not(:has(:disabled)) { background: var(--flight-control-glass); }
+.fareChoice:has(:disabled) { cursor: default; opacity: .52; }
+.fareChoice input { width: 1rem; height: 1rem; margin: 0 .2rem 0 0; accent-color: var(--fare-accent); }
+.fareChoice strong { font-size: .9rem; overflow-wrap: anywhere; }
+.fareChoice small { grid-column: 2 / -1; font-size: .7rem; }
 
 .removeButton { justify-self: start; color: #ffc1be; background: #a844523b; }
 .removeButton:hover { background: #a8445265; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.back, .glassAction, .removeButton) {
+    transition: background 150ms ease-out, scale 140ms ease-out;
+  }
+  :is(.back, .glassAction, .removeButton):active { scale: .98; }
+}
 
 .breakdown {
   display: grid;
@@ -363,8 +387,10 @@
   pointer-events: none;
 }
 
-.treemap rect { fill-opacity: .9; }
+.treemap rect { fill-opacity: .9; pointer-events: auto; cursor: pointer; }
+.treemap rect[data-highlighted='true'] { fill-opacity: 1; stroke: #f7efff; stroke-width: 1.5px; }
 .treemap path { fill: none; stroke: #c8b9ecc0; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.treemap [data-highlighted='true'] path { stroke: #fff; }
 .treemap circle { fill: #fff; }
 
 .chipCallout, .chipLabel {
@@ -407,7 +433,8 @@
 }
 
 @media (max-width: 66rem) {
-  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .workspace:has(.rail) { grid-template: 'rail' 'main' / minmax(0, 1fr); }
+  .workspace[data-breakdown='true']:has(.rail) { grid-template-areas: 'main' 'rail'; }
   .routeHero[data-map='true'] { grid-template-columns: minmax(0, 1fr); gap: .85rem; }
   .rail { position: relative; top: auto; }
   .chart:has(.tower:only-child) { width: 100%; }

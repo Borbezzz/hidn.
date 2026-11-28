@@ -16,7 +16,7 @@
   color: #fff;
 }
 
-.charge:is([data-match='true'], [aria-pressed='true']) .slab { --glass-light: 72%; }
+.charge:is([data-match='true'], [aria-pressed='true'], :hover, :focus-visible) .slab { --glass-light: 72%; }
 
 .plot {
   --stack-shape: min(36%, 11rem);
@@ -59,7 +59,9 @@ button.charge .shape::before {
   content: '';
 }
 
-.charge[aria-pressed='true'] .shape::before { background: color-mix(in srgb, var(--tone) 22%, transparent); }
+.charge:is([aria-pressed='true'], :hover, :focus-visible) .shape::before {
+  background: color-mix(in srgb, var(--tone) 22%, transparent);
+}
 
 .faceText, .callout {
   position: absolute;
@@ -126,7 +128,7 @@ button.charge .shape::before {
 }
 
 .charge:is(:focus-visible, [aria-pressed='true']) { outline: 0; }
-.charge:is(:focus-visible, [aria-pressed='true']) .callout > span { text-decoration: underline; text-underline-offset: .18em; }
+.charge:is(:hover, :focus-visible, [aria-pressed='true']) .callout > span { text-decoration: underline; text-underline-offset: .18em; }
 .charge:focus-visible .faceText { text-decoration: underline; text-underline-offset: .18em; }
 
 .glass, .top, .glass::before, .glass::after, .top::after {

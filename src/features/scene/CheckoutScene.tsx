@@ -18,7 +18,7 @@ const motionQuery = '(prefers-reduced-motion: reduce)'
 const flightTreemapSpan = 1.43
 type ScenePresentation = {
   color: (expense: Expense) => string
-  treemap: (layers: SceneLayer[]) => ReactNode
+  treemap: (layers: SceneLayer[], highlightedId: string | null, onHover: (id: string | null) => void) => ReactNode
   label: (expense: Expense) => string
 }
 
@@ -382,6 +382,7 @@ export function CheckoutScene({
   const tray = useRef<HTMLDivElement>(null)
   const layerButtons = useRef(new Map<string, HTMLButtonElement>())
   const [unavailable, setUnavailable] = useState(false)
+  const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [dragState, setDragState] = useState<'idle' | 'dragging' | 'over'>('idle')
   const [settledView, setSettledView] = useState(view)
   const handleUnavailable = useCallback(() => setUnavailable(true), [])
@@ -438,7 +439,7 @@ export function CheckoutScene({
           </div>
         )}
         {empty && !unavailable && <p className={styles.note}>No positive charges to show.</p>}
-        {flat && presentation?.treemap(layers)}
+        {flat && presentation?.treemap(layers, hoveredId ?? selectedId, setHoveredId)}
         {showTray && (
           <div className={styles.tray} data-state={dragState} ref={tray}>
             {dragState === 'over' ? 'Release to remove' : 'Drop optional layer to remove'}
@@ -457,11 +458,14 @@ export function CheckoutScene({
                 type="button"
                 aria-pressed={selectedId === expense.id}
                 data-layer-id={expense.id}
+                data-highlighted={presentation ? hoveredId === expense.id : undefined}
                 ref={(button) => {
                   if (button) layerButtons.current.set(expense.id, button)
                   else layerButtons.current.delete(expense.id)
                 }}
                 onClick={() => onSelect(expense.id)}
+                onPointerEnter={presentation ? () => setHoveredId(expense.id) : undefined}
+                onPointerLeave={presentation ? () => setHoveredId(null) : undefined}
               >
                 <span className={styles.swatch} style={{ backgroundColor: presentation ? presentation.color(expense) : colorOf(expense) }} />
                 <span className={styles.label}>{expense.label}</span>

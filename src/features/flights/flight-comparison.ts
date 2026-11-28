@@ -25,6 +25,7 @@ export function rankFlightOptions(options: readonly FlightOption[], drafts: Reco
     })
 }
 
-export function rememberComparedFare(current: readonly string[], id: string) {
-  return [id, ...current.filter((existing) => existing !== id)].slice(0, maxFlightComparisonTowers)
+export function toggleComparedFare(current: readonly string[], id: string) {
+  if (current.includes(id)) return current.filter((existing) => existing !== id)
+  return current.length < maxFlightComparisonTowers ? [...current, id] : current
 }
