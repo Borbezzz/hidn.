@@ -1,16 +1,29 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { flightOptions, sampleFlightItinerary } from './flight-data.ts'
-import { collectMapRoutes, flightArc, projectPoint } from './flight-route-map.ts'
+import { cartesian, collectMapRoutes, flightArc } from './flight-route-map.ts'
+import { distanceToPath, globeProjector, rotateView, viewOf, visibleArc } from './flight-globe.ts'
 
 const [outbound, onward] = sampleFlightItinerary.requests
 
-test('the Pacific route wraps at the map edges instead of crossing the whole map', () => {
-  const path = flightArc([-122.375, 37.619], [151.177, -33.946])
-  assert.equal(path.split('M').length, 3)
-  assert.match(path, /L20\.0 [\d.]+M980\.0 /)
-  assert.doesNotMatch(path, /NaN|Infinity/)
-  assert.deepEqual(projectPoint([0, 0]), [500, 230])
+test('the Pacific route follows the sphere across the International Date Line', () => {
+  const origin = [-122.375, 37.619] as const
+  const destination = [151.177, -33.946] as const
+  const arc = flightArc(origin, destination)
+  assert.deepEqual(arc[0], cartesian(origin))
+  assert.deepEqual(arc.at(-1), cartesian(destination))
+  assert.ok(arc.every((point) => Math.abs(Math.hypot(...point) - 1) < 1e-9))
+  const view = viewOf(arc[Math.floor(arc.length / 2)])
+  assert.equal(visibleArc(arc, globeProjector(view)).length, 1)
+})
+
+test('clips routes at the globe horizon and tests hits on the visible segment', () => {
+  const project = globeProjector({ longitude: 0, latitude: 0 })
+  const [path] = visibleArc(flightArc([0, 0], [160, 0]), project)
+  assert.ok(Math.abs((path.at(-1)?.[0] ?? 0) - 1) < .001)
+  assert.equal(visibleArc(flightArc([110, 0], [140, 0]), project).length, 0)
+  assert.equal(distanceToPath([.5, .25], path), .25)
+  assert.deepEqual(rotateView({ longitude: 170, latitude: 82 }, 20, 20), { longitude: -170, latitude: 90 })
 })
 
 test('identical routes group their fares while keeping each requested leg', () => {
@@ -37,7 +50,7 @@ test('uses the actual outbound and return airports when the fare supplies both',
   assert.deepEqual(routes.map(({ origin, destination }) => [origin.label, destination.label]), [
     ['LHR', 'SFO'], ['SFO', 'LGW'],
   ])
-  assert.ok(routes.every(({ path }) => path))
+  assert.ok(routes.every(({ arc }) => arc))
   assert.equal(routes[0].hasUnconfirmedStops, true)
   assert.equal(routes[1].hasUnconfirmedStops, false)
 })
@@ -56,5 +69,5 @@ test('merges the same airport pair in reverse and preserves text for unknown loc
   assert.equal(routes[0].hasUnconfirmedStops, true)
   assert.deepEqual(routes[0].faresByLeg, { 0: [option.id] })
   assert.equal(routes[1].origin.label, 'Unmapped origin')
-  assert.equal(routes[1].path, null)
+  assert.equal(routes[1].arc, null)
 })
