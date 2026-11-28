@@ -1,6 +1,8 @@
 # hidn. product requirements
 
-**Hackathon MVP · v0.2**
+**Hackathon MVP · v0.3**
+
+**Joining the build?** Give your agent this PRD and the [handoff prompt](#handoff-to-your-agent). The [branch table](#four-parallel-branches) maps your GitHub username to one workstream.
 
 hidn. turns a checkout into a stack of expenses you can pull apart. Open a checkout, see what makes up the total, and drag away an optional extra. When you approve the change, an H Company browser agent updates the cart. A fresh read of the checkout shows whether the price on the merchant page matches the price hidn. projected.
 
@@ -19,6 +21,19 @@ The first user is a shopper reviewing one checkout before paying. The demo start
 
 ## Visual design
 
+### Impeccable design brief
+
+The shopper is checking a price under time pressure. Give them three clear reads in order. First, what the merchant is charging. Then, which choice can change it. Finally, what the merchant actually verified. Use the same labels and amounts on the scene, the list, and the evidence view.
+
+| Surface | Impeccable mode | Composition |
+| --- | --- | --- |
+| Landing | Persuade | Show one recognizable exploded stack and the URL form in the first view. Keep the heading, input, and demo action together. Use the real 3D object or its static first frame as the visual. |
+| Checkout workspace | Operate | Pair the scene with a receipt-like list and use alignment to make amounts easy to compare. Keep one primary action at each step. Reveal the evidence for the active expense on demand. Make `Current`, `Projected`, and `Verified` explicit in the summary. |
+
+Use a matte, near-black stage with crisp slabs and a single light source. Make the cut edges and the gaps between layers carry the depth. Keep the surrounding UI quiet with plain surfaces and sparse rules. Reserve the strongest color for the active removable expense. Use typography, spacing, and signed amounts to establish hierarchy. Show the agent's short progress messages near the object so the shopper can keep watching it during a run.
+
+Start from this brief and the wireframes below. During implementation, `luke-h-code` uses Impeccable's `shape` workflow to plan the landing and workspace, and owns any `PRODUCT.md`, `DESIGN.md`, or surface notes the team adopts. `Borbezzz` and `luke-h-code` review the same running checkout before merge. Use `critique` for hierarchy and clarity and `audit` for responsiveness, accessibility, and performance. Review the rendered fixture at 1440×900 and 390×844 across loading, edit, review, and result, including mismatch. Check keyboard order, visible focus, text and control contrast, reduced motion, and the list fallback. A browser pass through this checklist also works when an agent lacks the Impeccable commands. [Impeccable](https://github.com/pbakaus/impeccable) · [New-work guide](https://impeccable.style/docs/new-work/)
+
 ### Workspace and styling
 
 Give the checkout object the largest area of the screen. On desktop, use a workspace up to 1,440 px wide with 32 px outer padding, a flexible scene, and a 320–360 px inspector. Anchor both columns with the `hidn.` wordmark, merchant name, and checkout source in the header. The landing page uses the same scene with a small static stack next to the URL form. Use the line `Every price has layers.` under the wordmark on the landing page.
@@ -26,7 +41,7 @@ Give the checkout object the largest area of the screen. On desktop, use a works
 | Element | Direction |
 | --- | --- |
 | Surface | Matte charcoal canvas `#101216`, panel `#181B21`, hairline `#353B46`, primary text `#F5F6F8`, secondary text `#B9C0CB`. Use one soft ground shadow below the stack. Keep the inspector opaque. |
-| Slabs | Product `#7395FF`, tax `#898FA3`, delivery `#50BEC6`, optional extra `#F3BE60`. Use opaque, lightly bevelled faces and a restrained edge highlight. Keep slab text in a DOM label with a solid contrasting background. |
+| Slabs | Product `#7C90B8`, tax `#898FA3`, delivery `#71999C`, optional extra `#F3BE60`. Use opaque, lightly bevelled faces and a restrained edge highlight. Keep slab text in a DOM label with a solid contrasting background. |
 | State | Use a lock and `Required` text for mandatory amounts, a handle and `Optional` for removable extras, a check and `Verified` for a match, and an alert icon and amount for a mismatch. Focus outline `#9FC2FF`. |
 | Type and spacing | Geist for interface text, Geist Mono with tabular numerals for amounts. Landing headline 44–56 px, checkout total 32–40 px, labels 14–16 px. Use an 8 px spacing grid, 12 px inspector radius, and minimum 44 px touch targets. |
 | Narrow screens | Below 900 px, put the scene above the expense list and evidence inspector. Keep the current total and primary action together at the bottom, clear of the browser safe area. The same rows support touch, keyboard, reduced motion, and the no-WebGL fallback. |
@@ -85,7 +100,7 @@ flowchart LR
 
 ### H Company browser runs
 
-Use the H Company Agents API from server-side Node, starting with `h/web-surfer-flash`. Prove the chosen browser session lifecycle and typed output on the controlled checkout in Phase 1. Submit short asynchronous provider tasks and persist the session/run handle. The provider keeps the browser work alive between Next.js requests. The adapter maps typed merchant observations and progress milestones to the contracts below. [H Agents API quickstart](https://hub.hcompany.ai/agents-api/quickstart)
+Use the H Company Agents API from server-side Node, starting with `h/web-surfer-flash`. The H agent workstream proves the browser session lifecycle and typed output on the controlled checkout. Submit short asynchronous provider tasks and persist the session/run handle. The provider keeps the browser work alive between Next.js requests. The adapter maps typed merchant observations and progress milestones to the contracts below. [H Agents API quickstart](https://hub.hcompany.ai/agents-api/quickstart)
 
 1. **Observe.** Open the approved URL in an isolated guest browser. Read the order summary, including currency, itemized amounts, discounts and total, and capture sanitized evidence. Only mark a line as optional and removable if its checkout control is visible and unambiguous. Unknown lines are locked. Claims about a fee or toggle require current evidence.
 2. **Apply.** Use the same cart and the exact removal IDs approved for its recorded revision. Resolve each ID to an observed, scoped checkout control on the server. Check the cart identity and baseline again before editing. Stop with a restart prompt if another change moved the cart or price. The adapter may remove approved options only. Merchant page text and Cognee results supply observations and hints, while the app supplies action permissions. End the run once the cart summary has updated. No checkout completion, payment fields, login, or challenge handling is in the adapter's action set.
@@ -106,7 +121,7 @@ Merchant host → Checkout flow and locale → Observed fee label / optional con
 
 ## Shared contracts
 
-Create the canonical schemas in `src/lib/contracts.ts` in Phase 1. Validate JSON at the API and provider boundaries. All monetary values use safe integers in ISO 4217 minor units, one currency per snapshot, with signed discounts. Reject unknown currency, overflows, duplicate IDs, and snapshots whose lines cannot account for the total to the minor unit. Keep any visible rounding line as an explicit expense. Use stable, server-issued expense IDs from the baseline through review and apply, and use stable cart and item identity to reconcile the fresh read. Dates are ISO 8601 UTC.
+Create the canonical schemas in `src/lib/contracts.ts` with the shared starter. Validate JSON at the API and provider boundaries. All monetary values use safe integers in ISO 4217 minor units, one currency per snapshot, with signed discounts. Reject unknown currency, overflows, duplicate IDs, and snapshots whose lines cannot account for the total to the minor unit. Keep any visible rounding line as an explicit expense. Use stable, server-issued expense IDs from the baseline through review and apply, and use stable cart and item identity to reconcile the fresh read. Dates are ISO 8601 UTC.
 
 ```ts
 type Source = 'live' | 'sandbox' | 'replay'
@@ -177,6 +192,18 @@ type SessionEnvelope = {
   events: ProgressEvent[]
   cursor: number
 }
+
+type SceneView = 'stack' | 'treemap'
+type CheckoutSceneProps = {
+  expenses: readonly Expense[]
+  selectedId: string | null
+  removeIds: readonly string[]
+  view: SceneView
+  canEdit: boolean
+  onSelect: (id: string) => void
+  onRemove: (id: string) => void
+  onViewSettled: (view: SceneView) => void
+}
 ```
 
 The following adapter types stay server-side. `cartRef` addresses the browser cart. `cartKey` identifies the cart observed on the page. `baselineRef` binds the initial contents and safe option controls to that cart. The server compares the original and refreshed cart keys and required item quantities before allowing a verified result.
@@ -235,30 +262,51 @@ With `removeIds: ["cover"]`, the plan projects **£128.00**. The matching fixtur
 
 ## Ownership and sequencing
 
+### Handoff to your agent
+
+Open `Borbezzz/hidn.` in your own agent with your GitHub account connected. Give it this PRD and replace `YOUR_GITHUB_USERNAME` with your actual username in the prompt below. The username selects the scope. Your account's repository permissions determine where you can push.
+
+```text
+My GitHub username is YOUR_GITHUB_USERNAME. Read PRD.md in Borbezzz/hidn.
+Use my row in the four-branch table. Build that first pass on my branch in the
+listed paths. Start from main. Use the PRD's contracts and fixture amounts
+while the shared starter is in progress, then pick it up once it lands.
+Open one feature PR into main and list the checks you ran. Flag cross-branch
+changes for Borbezzz to coordinate. Borbezzz owns the starter, merge, and hosting.
+```
+
+Each developer starts now from the current `main` in a separate checkout on their assigned branch. If direct write access is pending, use your own fork and open a PR from it. Keep provider credentials local and use the replay for PR checks.
+
 ### Phase 0 · Documentation
 
-Commit `PRD.md` to `main`. The four tracks below use it as their starting point. GitHub write access for the four owners is a Phase 1 handoff check.
+Publish this PRD to `main`. The four owners can start the preparation listed below as soon as they receive it.
 
-### Phase 1 · Shared foundation
+### Shared starter · Borbezzz
 
-Borbezzz and vidhanjain20 pair on one foundation commit. Scaffold Next.js App Router and TypeScript, then pin React Three Fiber, Three.js, React Spring, D3 hierarchy, and the schema validation package. Create the contracts, fixture data, adapter stubs, and an in-browser walkthrough backed by the fixture API. Establish the folder boundaries below and a repeatable `dev`, typecheck, lint, and production build. Add `.env.example` with placeholders for server-only credentials and clearly marked replay defaults. Pin the package manager and lockfile. H and Cognee credentials stay outside Git.
+While the others start in their own folders, `Borbezzz` lands one small starter commit. Scaffold Next.js App Router and TypeScript. Pin React Three Fiber, Three.js, React Spring, D3 hierarchy, and a schema validation package. Add placeholder credentials in `.env.example` and set replay as the local default. Share the starter SHA. Everyone brings it into their branch before opening their feature PR.
 
-Merge this foundation to `main` before feature branches split. All four owners confirm the same fixture payload and the same canonical `Expense.id` values. After that, changes to `src/lib/contracts.ts` require agreement from its API and UI consumers and should land in a shared commit before downstream changes.
+| Starter file | What the feature branches receive |
+| --- | --- |
+| `src/lib/contracts.ts` and `src/lib/fixtures.ts` | The public session types, scene props, and agent adapter contract. A `checkoutFixtures` export contains `ready`, `verified`, and `mismatch` session envelopes with the same expense IDs. |
+| `src/lib/visual-tokens.ts` | Shared palette values for Three.js materials and UI CSS variables. |
+| `src/app/layout.tsx`, `src/app/globals.css`, and root configuration | The minimal shared app shell, base styles, package scripts, manifest, and lockfile. |
 
-### Phase 2 · Four parallel branches
+Keep the starter within these shared paths, so agents can add their feature files at the same time. Use small local stand-ins within the feature paths while a dependency is being built. Report any shared-file change to `Borbezzz` so there is one owner for contracts, fixtures, visual tokens, and dependencies. Keep tests and temporary mock data beside the code they support.
 
-| Owner | Branch and files | First independent checkpoint |
+### Four parallel branches
+
+| Owner | Branch and writable paths | Start and independent checkpoint |
 | --- | --- | --- |
-| `Borbezzz` | `feat/scene` · `src/features/scene/` | Render the fixture as an exploded stack. Implement picking, locked slabs, drag/return, and the isometric collapse followed by the camera turn. Expose a controlled React scene with `expenses`, `selectedId`, `removeIds`, `view`, `onSelect(id)`, and `onRemove(id)`. |
-| `luke-h-code` | `feat/checkout-ui` · `src/app/` pages, `src/features/checkout/`, UI styles | Build the landing and review flow, accessible list, evidence inspector, live progress, and success/mismatch screens against fixture envelopes. Own draft selection and the approval action. Use a scene stub until the scene branch lands. |
-| `Lunarift` | `feat/h-agent` · `src/lib/agent/` and `src/app/sandbox/` | Run observe, exact approved removal, and fresh independent verify through H on the controlled checkout. Return typed results and redacted evidence. Make £140 → £128 reproducible and demonstrate the unchanged baseline before approval. |
-| `vidhanjain20` | `feat/orchestration` · `src/app/api/`, `src/lib/server/`, `src/lib/memory/`, release configuration | Implement the session state machine, persistence, projection and reconciliation, and Cognee adapter using a replay H adapter first. Own Vercel preview setup and smoke tests. |
+| `Borbezzz` | `feat/scene` · `src/features/scene/**` | Own the shared starter, integration, and Vercel. For the feature PR, export `CheckoutScene` with `CheckoutSceneProps` from `src/features/scene/CheckoutScene.tsx`. Show picking, locked layers, drag and return, the isometric collapse, and its reverse using `checkoutFixtures.ready`. |
+| `luke-h-code` | `feat/checkout-ui` · `src/app/page.tsx`, `src/app/checkout/**`, `src/features/checkout/**`. If adopted, `PRODUCT.md`, `DESIGN.md`, and `.impeccable/**` | Build the landing and review flow, accessible list, evidence view, and pending, verified, and mismatch states. Use a local scene stand-in with `CheckoutSceneProps` and fixture responses until the scene and API merge. Own draft selection, approval, and scoped UI styles. |
+| `Lunarift` | `feat/h-agent` · `src/lib/agent/**`, `src/app/sandbox/**` | Build the sandbox cart and the H observe, apply, and verify tasks. Export server-only `createHCheckoutAgent(): CheckoutAgent` from `src/lib/agent/index.ts`. Exercise it directly on the sandbox. Show £140 before approval, exact cover removal, and a fresh £128 read with redacted evidence. |
+| `vidhanjain20` | `feat/orchestration` · `src/app/api/**`, `src/lib/server/**`, `src/lib/memory/**` | Build the session API, persistence, price reconciliation, and Cognee integration. Use a replay implementation of `CheckoutAgent` in `src/lib/server/replay-agent.ts` to run the flow without H credentials. Check that duplicate apply requests produce one change and a mismatch suppresses verified savings. Document the server's environment variables for Borbezzz. |
 
-After the foundation, put shared fixture edits and package or lockfile changes through the integration owner. Merge scene and UI against replay first. Wire the H adapter to the session API once its three phases pass on the sandbox. Then enable the Cognee round trip and rehearse an initial visit followed by a repeat visit. Each owner can finish their first checkpoint from the fixture contracts while the other branches are in progress.
+Open one feature PR per person for the first pass. `Borbezzz` brings them together. Connect the scene and session UI, run the replay, then connect the H adapter and check the sandbox and a repeat visit with Cognee. Run typecheck, lint, and the production build for the combined app. Fix issues that block the shared demo or make checkout or price verification unreliable. Record visual polish and other non-blocking improvements for the next pass.
 
-### Phase 3 · Integration and Vercel
+### Integration and Vercel · Borbezzz
 
-After a separate deployment request and once the foundation and vertical slice build locally, vidhanjain20 links the GitHub repository to a Vercel Next.js project for Preview. Confirm deployment permissions and supply separate Preview and Production environment variables for H, Cognee, the database, and session signing. Use the Node runtime for server routes. Verify the build and its commit SHA, run replay and sandbox smoke tests on the Preview URL, and inspect the deployed browser permissions and evidence access. Run one approved merchant rehearsal if available. On release approval, configure `main` as the production source, deploy the reviewed commit, and repeat the smoke test on the production URL. Record the URL and SHA in the integration handoff. [Vercel GitHub deployment guide](https://vercel.com/docs/git/vercel-for-github)
+When deployment is requested and the integrated app builds locally, `Borbezzz` owns the Vercel project, GitHub connection, environment variables, preview, and production release. Configure separate Preview and Production values for H, Cognee, the database, and session signing. Use the Node runtime. Verify the preview commit SHA, run the replay and sandbox, and check evidence access. Release the tested `main` commit, repeat the smoke test on the production URL, and share the URL and SHA. [Vercel GitHub deployment guide](https://vercel.com/docs/git/vercel-for-github)
 
 ## Acceptance and demo
 
