@@ -1,12 +1,38 @@
 # hidn. product requirements
 
-**Hackathon MVP · v0.3**
+**Hackathon MVP · v0.4**
 
 **Joining the build?** Give your agent this PRD and the [handoff prompt](#handoff-to-your-agent). The [branch table](#four-parallel-branches) maps your GitHub username to one workstream.
 
 hidn. turns a checkout into a stack of expenses you can pull apart. Open a checkout, see what makes up the total, and drag away an optional extra. When you approve the change, an H Company browser agent updates the cart. A fresh read of the checkout shows whether the price on the merchant page matches the price hidn. projected.
 
 The first user is a shopper reviewing one checkout before paying. The demo starts with a guest cart, removes one preselected add-on, and ends at the merchant's pre-payment review. The MVP supports one controlled checkout and one approved live guest flow if it passes rehearsal. Purchases, payment details, account sign-in, coupons, and cross-merchant comparison are outside the MVP.
+
+## London judging priorities
+
+The London kickoff deck weights computer use and reliability at 50% combined. Build one convincing path first. An H Company agent reads the order summary on the hosted sandbox, clicks the actual checkout control after the shopper approves, then reads the price again. Judges should be able to see the merchant evidence at each step. Keep the approved live merchant and extra polish behind that working path.
+
+| Official criterion | Weight | What the team should show |
+| --- | ---: | --- |
+| Use of computer use | 25% | **Lunarift** shows the H Agents API reading the order summary, removing cover through the checkout UI, and reading the new summary. Show a safe browser view or the dated before/after captures in the product. |
+| Technical execution and reliability | 25% | **vidhanjain20** shows a fresh read of the same cart and exact reconciliation, then a mismatch with no verified savings. Check that refresh or repeated approval does not send another removal. |
+| Usefulness and impact | 20% | **luke-h-code** makes the optional £12 cover, original £140 total, and final £128 total legible at a glance. Report £12 as the savings in this checkout scenario. |
+| Originality and innovation | 15% | **Borbezzz** shows the drag changing the plan, then the retained layers landing in the receiving square before the camera turns. Keep the connection between the gesture and the approved merchant change visible. |
+| UX and user control | 10% | **luke-h-code** shows an undoable draft, a locked required line, the list equivalent to dragging, and an explicit apply step. The merchant cart changes after approval and the flow stops before payment. |
+| Demo clarity and Q&A | 5% | **Borbezzz** rehearses one continuous purchase-review story, then keeps the mismatch and repeat-visit Cognee proof ready for questions. |
+
+The London Hackathon Intro deck sets the rubric and schedule on slides 3–4 and gives the submission link on slide 21. Submissions close at **16:00 London time on 28 November** and finalist pitches begin at **17:15**. [H Showcase submission](https://showcase.hcompany.ai/submit)
+
+### What to borrow from past winners
+
+| Past project | What worked | How hidn. applies it |
+| --- | --- | --- |
+| H Companion, Paris 1st | It points to the relevant control on screen and uses a separate read-only session to check success. | Show the merchant's optional-cover control and total. Ask a fresh read-only H task to verify the new cart without seeing our projected price. |
+| Rio, Paris 2nd | Its on-screen cursor makes guidance immediate and gives the user a visible handoff to automation. | Use one visible gesture to choose the expense, show which change is pending, and hand control to the browser agent only when the shopper applies it. |
+| Player Two, Paris 3rd and Cognition prize | It tests through the screen, so the result can be judged through the same interface a user sees. | Treat the merchant's final order summary as the externally visible result. Rehearse a changed-delivery case and show the discrepancy clearly. |
+| PLVA, San Francisco 1st | It made screenshot privacy part of the product. | Keep the demo on a guest cart and show a safe order-summary crop or excerpt. Keep personal details and provider traces out of the evidence rail and Cognee. |
+
+Make the user's action visible, give the agent one bounded task, and show an independently observed result. [H Company Paris winners](https://hcompany.ai/newsroom/h-x-42ai-hackathon-paris-winners) · [H Company San Francisco announcement](https://www.linkedin.com/posts/h-company-ai_how-are-people-whove-never-touched-computer-use-activity-7482513700260749312-wQIC)
 
 ## Product flow
 
@@ -100,7 +126,7 @@ flowchart LR
 
 ### H Company browser runs
 
-Use the H Company Agents API from server-side Node, starting with `h/web-surfer-flash`. The H agent workstream proves the browser session lifecycle and typed output on the controlled checkout. Submit short asynchronous provider tasks and persist the session/run handle. The provider keeps the browser work alive between Next.js requests. The adapter maps typed merchant observations and progress milestones to the contracts below. [H Agents API quickstart](https://hub.hcompany.ai/agents-api/quickstart)
+Use the H Company Agents API from server-side Node, starting with `h/web-surfer-flash`. The H agent workstream proves the browser session lifecycle and typed output on the controlled checkout. Submit short asynchronous provider tasks and persist the session/run handle. The provider keeps the browser work alive between Next.js requests. The adapter maps typed merchant observations and progress milestones to the contracts below. [H Agents API quickstart](https://hub.hcompany.ai/agents-api/quickstart) · [H Agents API examples](https://github.com/hcompai/agents-api-demos)
 
 1. **Observe.** Open the approved URL in an isolated guest browser. Read the order summary, including currency, itemized amounts, discounts and total, and capture sanitized evidence. Only mark a line as optional and removable if its checkout control is visible and unambiguous. Unknown lines are locked. Claims about a fee or toggle require current evidence.
 2. **Apply.** Use the same cart and the exact removal IDs approved for its recorded revision. Resolve each ID to an observed, scoped checkout control on the server. Check the cart identity and baseline again before editing. Stop with a restart prompt if another change moved the cart or price. The adapter may remove approved options only. Merchant page text and Cognee results supply observations and hints, while the app supplies action permissions. End the run once the cart summary has updated. No checkout completion, payment fields, login, or challenge handling is in the adapter's action set.
@@ -279,7 +305,7 @@ Each developer starts now from the current `main` in a separate checkout on thei
 
 ### Phase 0 · Documentation
 
-Publish this PRD to `main`. The four owners can start the preparation listed below as soon as they receive it.
+Publish this PRD to `main`. The four owners can start their workstreams as soon as they receive it.
 
 ### Shared starter · Borbezzz
 
@@ -312,7 +338,17 @@ When deployment is requested and the integrated app builds locally, `Borbezzz` o
 
 - Rehearse at desktop and narrow widths with keyboard-only input and reduced motion. Focus can reach every action. The locked line remains selected and present when removal is attempted. Removing and undoing one optional line moves the fixture projection from £140 to £128 and back.
 - In the scene, the camera stays isometric until every retained slab lands. The same meshes fill the square, account for the exact relative areas, and reverse back into the stack. The accessible list still completes the full flow with WebGL disabled.
-- On the sandbox, capture the £140 baseline, show the removable £12 cover, remove it locally, and show that the merchant still reads £140 before approval. Apply, show evidence of the H browser change, then display the fresh £128 read and £12 verified savings. End at order review.
+- On two clean sandbox carts, use the real H Agents API to capture the £140 baseline, show the removable £12 cover, remove it locally, and show that the merchant still reads £140 before approval. Apply, show evidence of the H browser change, then display the fresh £128 read and £12 verified savings. End at order review. Record one successful run for the submission fallback and label it as a recording if shown.
 - Repeat with changed delivery or missing evidence. The screen must show `Couldn’t verify this price`, preserve available observed amounts, and suppress `Verified savings`. Reload mid-run and ensure the existing operation resumes without a duplicate cart mutation.
 - On a second visit, show the dated, same-merchant Cognee hint and still take a fresh checkout read. Simulate Cognee failure and complete the cart flow. Switch to the explicitly labelled `Demo replay` for a deterministic fallback if H is unavailable.
-- Target a 90-second stage demo. Show the agent opening the cart, a hand removing the slab, the collapse with camera held, then the before/after evidence. With live time tight, spend the stage time on these interactions and move the repeat-visit memory demonstration to the backup demo.
+
+### 90-second rehearsal
+
+| Time target | Show |
+| --- | --- |
+| 0–20 s | Start with the checkout problem, then show the H browser reading the actual order summary at £140. Keep the shopper's copy and merchant evidence visible together. |
+| 20–45 s | Pull out the £12 cover. Show `Projected £128`, the unchanged £140 checkout, and the isometric collapse. Press `Apply to checkout`. |
+| 45–75 s | Show the approved change on the merchant page. Open the fresh £128 evidence and read `£12 verified savings`. End before payment. |
+| 75–90 s | Restate the shopper outcome and identify the H browser work. Keep the mismatch case and dated Cognee hint available for Q&A. |
+
+Measure these timings during rehearsal. If the browser run is too slow for the stage, use the clearly labelled recording of the live H sandbox run plus a separate `Demo replay` for hands-on interaction. Each owner hands Borbezzz their tested fixture link or evidence before submission. Borbezzz checks the combined project from a fresh browser and prepares the repository link, demo link, and supporting capture for the submission form.
