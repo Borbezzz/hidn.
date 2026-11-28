@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic'
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import type { Expense, SceneView } from '../../lib/contracts'
+import { visualTokens } from '../../lib/visual-tokens'
 import type { SceneLayer } from '../scene/scene-layout'
 import { FlightEvidence } from './FlightEvidence'
 import { FlightRouteMap } from './FlightRouteMap'
@@ -24,7 +25,11 @@ const CheckoutScene = dynamic(() => import('../scene/CheckoutScene').then(({ Che
 const noRemovals: readonly string[] = []
 const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const percentage = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 1 })
-const flightColors = { required: '#49cba2', addon: '#f2c969', extra: '#fb8780' }
+const flightColors = {
+  required: visualTokens['flight-required-face'],
+  addon: visualTokens['flight-addon-face'],
+  extra: visualTokens['flight-extra-face'],
+}
 type Layer = { optionId: string; expenseId: string }
 
 const narrowComparison = '(max-width: 66rem)'

@@ -355,8 +355,8 @@
   pointer-events: none;
 }
 
-.treemap rect { fill-opacity: .9; pointer-events: auto; cursor: pointer; }
-.treemap rect[data-highlighted='true'] { fill-opacity: 1; stroke: #f7efff; stroke-width: 1.5px; }
+.treemap rect { pointer-events: auto; cursor: pointer; }
+.treemap rect[data-highlighted='true'] { stroke: #f7efff; stroke-width: 1.5px; }
 .treemap path { fill: none; stroke: #b1cfffc0; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .treemap [data-highlighted='true'] path { stroke: #fff; }
 .treemap circle { fill: #fff; }
@@ -372,7 +372,7 @@
 }
 
 .chipLabel {
-  color: #130e1e;
+  color: var(--fare-ink);
   font-weight: 650;
   text-align: center;
 }

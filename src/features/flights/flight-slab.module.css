@@ -6,7 +6,6 @@
   --slab-corner-y: calc(var(--slab-left-y) + var(--slab-right-y));
   --slab-thickness: 1.6rem;
   --slab-height: calc(var(--slab-corner-y) + var(--slab-thickness));
-  --glass-light: 42%;
   display: block;
   min-block-size: var(--slab-height);
   padding: 0;
@@ -15,8 +14,6 @@
   background: transparent;
   color: #fff;
 }
-
-.charge:is([data-match='true'], [aria-pressed='true'], :hover, :focus-visible) .slab { --glass-light: 72%; }
 
 .plot {
   --stack-shape: min(36%, 11rem);
@@ -30,6 +27,7 @@
 }
 
 .charge {
+  --slab-fill: var(--hidn-flight-required-face);
   position: absolute;
   inset-inline: 0;
   padding: 0;
@@ -39,6 +37,9 @@
   text-align: start;
   pointer-events: none;
 }
+
+.charge[data-tone='addon'] { --slab-fill: var(--hidn-flight-addon-face); }
+.charge[data-tone='extra'] { --slab-fill: var(--hidn-flight-extra-face); }
 
 .shape {
   position: relative;
@@ -155,10 +156,7 @@ button.charge .shape::before {
 .top {
   clip-path: polygon(0 var(--slab-left-y), calc(100% - var(--slab-corner)) 0,
     100% var(--slab-right-y), var(--slab-corner) var(--slab-corner-y));
-  background: linear-gradient(153deg, color-mix(in srgb, var(--tone) var(--glass-light), #211c2ce8),
-    color-mix(in srgb, var(--tone) 17%, #201a2b90));
-  backdrop-filter: blur(3px) saturate(140%);
-  backdrop-filter: url(#flight-glass-refraction) blur(3px) saturate(140%);
+  background: var(--slab-fill, transparent);
 }
 
 .top::after {
@@ -170,6 +168,6 @@ button.charge .shape::before {
     color-mix(in srgb, var(--tone) 36%, transparent));
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  .top { backdrop-filter: none; background: color-mix(in srgb, var(--tone) var(--glass-light), #241b32); }
+.charge:is([data-match='true'], [aria-pressed='true'], :hover, :focus-visible) .top::after {
+  background: var(--tone);
 }

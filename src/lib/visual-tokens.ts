@@ -9,4 +9,7 @@ export const visualTokens = {
   tax: '#898FA3',
   delivery: '#71999C',
   addOn: '#F3BE60',
+  'flight-required-face': '#36786C',
+  'flight-addon-face': '#896939',
+  'flight-extra-face': '#8B5157',
 } as const

@@ -23,6 +23,8 @@ type ScenePresentation = {
 }
 
 const SlabGeometry = extend(RoundedBoxGeometry)
+// Keep the +Y face at full color so it matches the flat tile when viewed from above.
+const flightFaceShading = new Float32Array([.45, .45, 1, .45, .65, .65].flatMap((shade) => Array<number>(12).fill(shade)))
 const rimVertices = new Float32Array([
   -.52, 0, -.52, .52, 0, -.52,
   .52, 0, -.52, .52, 0, .52,
@@ -347,18 +349,22 @@ function CheckoutObject({
           onPointerMove={(event) => moveDrag(event, expense.id)}
           onPointerUp={(event) => finishDrag(event, expense.id)}
         >
-          {presentation ? <boxGeometry args={[1, 1, 1]} /> : <SlabGeometry args={[1, 1, 1, 2, 0.026]} attach="geometry" />}
-          <meshPhysicalMaterial
-            color={presentation ? presentation.color(expense) : colorOf(expense)}
-            emissive={presentation ? presentation.color(expense) : colorOf(expense)}
-            emissiveIntensity={selectedId === expense.id ? 0.10 : 0}
-            roughness={0.28}
-            clearcoat={0.8}
-            clearcoatRoughness={0.25}
-            transparent
-            opacity={selectedId === expense.id ? 0.72 : 0.60}
-            depthWrite={false}
-          />
+          {presentation ? (
+            <>
+              <boxGeometry>
+                <bufferAttribute attach="attributes-color" args={[flightFaceShading, 3]} />
+              </boxGeometry>
+              <meshBasicMaterial color={presentation.color(expense)} toneMapped={false} vertexColors />
+            </>
+          ) : (
+            <>
+              <SlabGeometry args={[1, 1, 1, 2, 0.026]} attach="geometry" />
+              <meshPhysicalMaterial color={colorOf(expense)} emissive={colorOf(expense)}
+                emissiveIntensity={selectedId === expense.id ? 0.10 : 0} roughness={0.28}
+                clearcoat={0.8} clearcoatRoughness={0.25} transparent
+                opacity={selectedId === expense.id ? 0.72 : 0.60} depthWrite={false} />
+            </>
+          )}
         </mesh>
       ))}
     </>
