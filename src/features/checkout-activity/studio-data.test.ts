@@ -14,6 +14,13 @@ test('only the sample or a credential-free HTTPS checkout goes into a run', () =
   }
 })
 
+test('a pasted checkout URL preserves trailing punctuation in its session token', () => {
+  for (const token of ['ref!', 'ref.', 'ref)', 'ref,']) {
+    const url = `https://shop.example/checkout?session=${token}`
+    assert.deepEqual(checkoutInput(` ${url} `), { kind: 'merchant', url })
+  }
+})
+
 test('each finished node is based on the sample cart and its evidence', () => {
   const sample = checkoutFixtures.ready
   assert.equal(observedSteps(sample), steps.length)

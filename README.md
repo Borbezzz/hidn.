@@ -2,7 +2,7 @@
 
 See [PRD.md](PRD.md) for workstream ownership, shared contracts, and demo acceptance.
 
-Use Node.js 22.18 or later. Run `npm ci` and then `npm run dev`. Open [the scene preview](http://localhost:3000/scene-preview) once the scene branch is merged. The preview reads the sample cart locally. The home and checkout routes belong to the UI workstream.
+Use Node.js 22.18 or later. Run `npm ci` and then `npm run dev`. Open [hidn.](http://localhost:3000/) and choose **Try the sample trip** to compare demo fares. For the original checkout demo, follow **Checkout Studio** or open [/studio](http://localhost:3000/studio), then choose **Try the sample checkout** and **Review the sample in 3D**. After replaying the change, choose **Try a price mismatch** to see the alternate result. Both demos run locally. Merchant links in Studio require the `/api/sessions` service.
 
 Use `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` before integration. Copy `.env.example` to `.env.local` for server settings. Keep provider credentials in the ignored local file and use replay for local development.
 

@@ -1,0 +1,75 @@
+.evidence {
+  min-width: 0;
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 10px;
+}
+
+.heading h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+.heading span,
+.caption p {
+  color: var(--flight-muted, #555b68);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.figure {
+  margin: 0;
+}
+
+.frame {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #ced1da;
+  border-radius: 12px;
+  background: #fcfcfd;
+  color: #252635;
+}
+
+.capture {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.highlight {
+  position: absolute;
+  inset-inline: 4.6%;
+  border: 2px solid #986013;
+  border-radius: 5px;
+  background: #e9aa3517;
+  pointer-events: none;
+}
+
+.caption {
+  margin-top: 10px;
+}
+
+.charge {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-size: 0.9375rem;
+}
+
+.charge span {
+  font-variant-numeric: tabular-nums;
+}
+
+.caption p {
+  margin: 3px 0 0;
+}

@@ -13,6 +13,31 @@
   background: var(--studio-bg);
 }
 
+.studio[data-landing] {
+  --studio-bg: #0b0a10;
+  --studio-ink: #f7f5ff;
+  --studio-muted: #cbc6da;
+  --studio-accent: #c5b8ff;
+  --studio-surface: #181622;
+  --studio-input-border: #756c88;
+  position: relative;
+  isolation: isolate;
+  color-scheme: dark;
+  background: radial-gradient(ellipse at 77% 64%, #251d3e, transparent 58%), var(--studio-bg);
+}
+
+.studio[data-landing] .send:hover:not(:disabled, [aria-disabled='true']) {
+  background: #dfd6ff;
+}
+
+.studio[data-landing] .send:is(:disabled, [aria-disabled='true']) {
+  background: #302a40;
+}
+
+.studio[data-landing] .composerFooter p {
+  color: #ffb5ae;
+}
+
 .studio ::selection {
   color: var(--studio-surface);
   background: var(--studio-accent);
@@ -120,39 +145,43 @@
 }
 
 .inputStage {
-  padding-block-start: max(110px, calc(50svh - var(--studio-header-height) - 31px));
-  transition: padding-block-start 240ms cubic-bezier(.18, .78, .25, 1);
+  --studio-composer-top: max(110px, calc(50svh - var(--studio-header-height) - 31px));
 }
 
 .studio[data-running='true'] .inputStage {
-  padding-block-start: 28px;
+  --studio-composer-top: 28px;
 }
 
 .composer {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(min-content, var(--studio-composer-top)) auto auto;
   width: min(620px, calc(100% - 2 * var(--studio-gutter)));
   margin-inline: auto;
+  transition: grid-template-rows 240ms cubic-bezier(.18, .78, .25, 1);
 }
 
 .composer h1:not(.srOnly) {
-  position: absolute;
-  inset: 0 0 auto;
+  align-self: end;
   margin: 0;
+  padding-block: 12px 24px;
   font-size: 3.125rem;
   font-weight: 620;
   letter-spacing: -0.04em;
   line-height: 1.08;
   text-align: center;
   text-wrap: balance;
-  transform: translateY(calc(-100% - 24px));
+  overflow-wrap: anywhere;
 }
 
 .inputRow {
   display: flex;
+  grid-row: 2;
   align-items: center;
   gap: 8px;
   padding: 7px;
-  border: 1px solid #858b97;
+  border: 1px solid var(--studio-input-border, #858b97);
   border-radius: 14px;
   background: var(--studio-surface);
 }
@@ -208,11 +237,11 @@
   transform: none;
 }
 
-.send:hover:not(:disabled) {
+.send:hover:not(:disabled, [aria-disabled='true']) {
   background: #203a99;
 }
 
-.send:disabled {
+.send:is(:disabled, [aria-disabled='true']) {
   color: var(--studio-muted);
   background: #eceef3;
   cursor: default;
@@ -220,6 +249,7 @@
 
 .composerFooter {
   display: flex;
+  grid-row: 3;
   flex-direction: column;
   align-items: center;
   margin-top: 5px;
@@ -314,12 +344,12 @@
   }
 
   .studio[data-running='true'] .inputStage {
-    padding-block-start: 18px;
+    --studio-composer-top: 18px;
   }
 
   .composer h1:not(.srOnly) {
     font-size: 2.25rem;
-    transform: translateY(calc(-100% - 20px));
+    padding-block-end: 20px;
   }
 
   .activity {
@@ -332,7 +362,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .inputStage {
+  .composer {
     transition: none;
   }
 }

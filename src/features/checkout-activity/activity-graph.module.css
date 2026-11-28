@@ -5,7 +5,7 @@
 
 .plot {
   position: relative;
-  height: clamp(250px, 43cqi, 304px);
+  height: clamp(15.625rem, 43cqi, 19rem);
 }
 
 .lines {
@@ -57,7 +57,9 @@
   top: -18px;
   left: 0;
   display: flex;
+  width: max-content;
   min-width: 44px;
+  max-width: 30cqi;
   min-height: 44px;
   flex-direction: column;
   align-items: center;
@@ -82,7 +84,7 @@
   font-weight: 560;
   line-height: 1.25;
   text-underline-offset: 0.27em;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .node[aria-pressed='true'] .label {
@@ -150,7 +152,7 @@
 
 @container (max-width: 410px) {
   .plot {
-    height: 220px;
+    height: 13.75rem;
   }
 
   .lines[data-compact='false'] {
@@ -164,6 +166,14 @@
   .nodeAnchor {
     top: var(--compact-y);
     left: var(--compact-x);
+  }
+
+  .node {
+    max-width: 48cqi;
+  }
+
+  .nodeAnchor:is(:first-child, :last-child) .node {
+    max-width: 100cqi;
   }
 }
 

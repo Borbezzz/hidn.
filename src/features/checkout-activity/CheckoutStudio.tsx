@@ -6,6 +6,7 @@ import type { FormEvent } from 'react'
 import type { SessionEnvelope } from '../../lib/contracts'
 import { ActivityGraph } from './ActivityGraph'
 import { EvidenceFrame } from './EvidenceFrame'
+import { RibbonGlow } from './RibbonGlow'
 import { checkoutInput, observedSteps, steps } from './studio-data'
 import type { Step } from './studio-data'
 import styles from './checkout-studio.module.css'
@@ -67,7 +68,7 @@ function Activity({ run, selected, onSelect }: { run: Run; selected: Step; onSel
   )
 }
 
-export function CheckoutStudio({ sample }: { sample: SessionEnvelope }) {
+export function CheckoutStudio({ sample, landing = false }: { sample: SessionEnvelope; landing?: boolean }) {
   const [value, setValue] = useState('')
   const [run, setRun] = useState<Run | null>(null)
   const [selection, setSelection] = useState<Step['id'] | null>(null)
@@ -148,9 +149,11 @@ export function CheckoutStudio({ sample }: { sample: SessionEnvelope }) {
 
   const latest = Math.max(0, (run?.completed ?? 0) - 1)
   const selected = steps.find((step) => step.id === selection) ?? steps[latest]
+  const showRibbon = landing && !run
 
   return (
-    <div className={styles.studio} data-running={Boolean(run)}>
+    <div className={styles.studio} data-running={Boolean(run)} data-landing={showRibbon || undefined}>
+      {showRibbon && <RibbonGlow />}
       <header className={styles.header}>
         <Link href="/" className={styles.wordmark} aria-label="hidn. home">hidn<span>.</span></Link>
         <div className={styles.headerActions}>
@@ -169,7 +172,8 @@ export function CheckoutStudio({ sample }: { sample: SessionEnvelope }) {
                 aria-invalid={Boolean(error)}
                 placeholder="Paste a checkout link…" value={value} spellCheck={false} autoComplete="off"
                 onChange={(event) => { setValue(event.currentTarget.value); setError(null) }} />
-              <button type="submit" className={styles.send} aria-label="Inspect checkout" disabled={Boolean(run?.pending) || !value.trim()}>
+              <button type="submit" className={styles.send} aria-label="Inspect checkout"
+                disabled={!value.trim()} aria-disabled={run?.pending || undefined}>
                 <span className={styles.arrow} aria-hidden="true" />
               </button>
             </div>

@@ -15,7 +15,7 @@ export function checkoutInput(value: string): CheckoutInput {
   if (!link) return /\b(?:sample|demo)\b/i.test(value) ? { kind: 'sample' } : { kind: 'invalid' }
 
   try {
-    const url = new URL(link.replace(/[),.!]+$/, ''))
+    const url = new URL(link === value.trim() ? link : link.replace(/[),.!]+$/, ''))
     if (url.protocol === 'https:' && !url.username && !url.password) {
       return { kind: 'merchant', url: url.href }
     }

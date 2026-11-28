@@ -90,7 +90,8 @@ type SlabDrag = {
   target: PointerTarget
   x: number
   y: number
-  started: boolean
+  overTray: boolean | null
+  position: Vector3
   origin: Vector3
   plane: Plane
   offset: Vector3
@@ -132,11 +133,11 @@ function CheckoutObject({
   const end = cameraStart + turnDuration
   const goal = view === 'stack' ? 0 : end
 
-  const clearDrag = useCallback(() => {
+  const clearDrag = useCallback((releaseCapture = true) => {
     const active = pointer.current
     if (!active) return
     pointer.current = null
-    if (active.target.hasPointerCapture(active.pointerId)) {
+    if (releaseCapture && active.target.hasPointerCapture(active.pointerId)) {
       active.target.releasePointerCapture(active.pointerId)
     }
     onDragChange(false, false)
@@ -144,6 +145,8 @@ function CheckoutObject({
   }, [invalidate, onDragChange])
 
   useEffect(() => {
+    const canvas = gl.domElement
+    let captureFrame = 0
     function onEscape(event: KeyboardEvent) {
       if (event.key === 'Escape' && pointer.current) {
         clearDrag()
@@ -155,11 +158,27 @@ function CheckoutObject({
       clearDrag()
       onUnavailable()
     }
+    function onPointerCancel(event: PointerEvent) {
+      if (pointer.current?.pointerId === event.pointerId) clearDrag(false)
+    }
+    function onCaptureLost(event: PointerEvent) {
+      const active = pointer.current
+      if (active?.pointerId !== event.pointerId) return
+      // Browsers can report capture loss before delivering the final pointerup.
+      captureFrame = requestAnimationFrame(() => {
+        if (pointer.current === active) clearDrag(false)
+      })
+    }
     window.addEventListener('keydown', onEscape)
-    gl.domElement.addEventListener('webglcontextlost', onContextLost)
+    canvas.addEventListener('webglcontextlost', onContextLost)
+    canvas.addEventListener('pointercancel', onPointerCancel)
+    canvas.addEventListener('lostpointercapture', onCaptureLost)
     return () => {
+      cancelAnimationFrame(captureFrame)
       window.removeEventListener('keydown', onEscape)
-      gl.domElement.removeEventListener('webglcontextlost', onContextLost)
+      canvas.removeEventListener('webglcontextlost', onContextLost)
+      canvas.removeEventListener('pointercancel', onPointerCancel)
+      canvas.removeEventListener('lostpointercapture', onCaptureLost)
     }
   }, [clearDrag, gl, onUnavailable])
 
@@ -189,7 +208,8 @@ function CheckoutObject({
       target,
       x: event.clientX,
       y: event.clientY,
-      started: false,
+      overTray: null,
+      position: event.eventObject.position.clone(),
       origin: event.point.clone(),
       plane: new Plane().setFromNormalAndCoplanarPoint(event.camera.getWorldDirection(new Vector3()), event.point),
       offset: new Vector3(),
@@ -200,12 +220,15 @@ function CheckoutObject({
     const active = pointer.current
     if (active?.id !== id || active.pointerId !== event.pointerId) return
     event.stopPropagation()
-    if (!active.started && Math.hypot(event.clientX - active.x, event.clientY - active.y) < 8) return
+    if (active.overTray === null && Math.hypot(event.clientX - active.x, event.clientY - active.y) < 8) return
     if (!event.ray.intersectPlane(active.plane, active.offset)) return
 
-    active.started = true
     active.offset.sub(active.origin)
-    onDragChange(true, overTray(event.clientX, event.clientY))
+    const isOverTray = overTray(event.clientX, event.clientY)
+    if (active.overTray !== isOverTray) {
+      active.overTray = isOverTray
+      onDragChange(true, isOverTray)
+    }
     invalidate()
   }
 
@@ -213,7 +236,7 @@ function CheckoutObject({
     const active = pointer.current
     if (active?.id !== id || active.pointerId !== event.pointerId) return
     event.stopPropagation()
-    const discard = active.started && canEdit && view === 'stack' && overTray(event.clientX, event.clientY)
+    const discard = active.overTray !== null && canEdit && view === 'stack' && overTray(event.clientX, event.clientY)
     clearDrag()
     if (discard) onRemove(id)
   }
@@ -253,18 +276,17 @@ function CheckoutObject({
       if (!mesh) continue
       const delay = (tileRanks.get(id) ?? 0) * stagger
       const collapse = tile ? MathUtils.smoothstep(time, delay, delay + slabDuration) : 0
-      const active = pointer.current
-      const dragging = active?.id === id && active.started
+      const active = pointer.current?.id === id ? pointer.current : null
       const selected = selectedId === id && !removed.has(id)
       const lift = selected ? 1 - collapse : 0
-      const x = MathUtils.lerp(stack.x, tile?.x ?? stack.x, collapse) + lift * 0.14 + (dragging ? active.offset.x : 0)
-      const y = MathUtils.lerp(stack.y, tile?.y ?? stack.y, collapse) + lift * 0.035 + (dragging ? active.offset.y : 0)
-      const z = MathUtils.lerp(stack.z, tile?.z ?? stack.z, collapse) - lift * 0.08 + (dragging ? active.offset.z : 0)
+      const x = active ? active.position.x + active.offset.x : MathUtils.lerp(stack.x, tile?.x ?? stack.x, collapse) + lift * 0.14
+      const y = active ? active.position.y + active.offset.y : MathUtils.lerp(stack.y, tile?.y ?? stack.y, collapse) + lift * 0.035
+      const z = active ? active.position.z + active.offset.z : MathUtils.lerp(stack.z, tile?.z ?? stack.z, collapse) - lift * 0.08
       const shrink = removed.has(id) ? 0.001 : 1
       const width = MathUtils.lerp(stack.width, tile?.width ?? stack.width, collapse) * shrink
       const height = MathUtils.lerp(stack.height, tile?.height ?? stack.height, collapse) * shrink
       const depth = MathUtils.lerp(stack.depth, tile?.depth ?? stack.depth, collapse) * shrink
-      const blend = firstFrame || reducedMotion || changingView || dragging ? 1 : 1 - Math.exp(-deltaTime * 24)
+      const blend = firstFrame || reducedMotion || changingView || active ? 1 : 1 - Math.exp(-deltaTime * 24)
       const nearPose = Math.abs(mesh.position.x - x) + Math.abs(mesh.position.y - y) + Math.abs(mesh.position.z - z)
         + Math.abs(mesh.scale.x - width) + Math.abs(mesh.scale.y - height) + Math.abs(mesh.scale.z - depth) < 0.002
       const step = nearPose ? 1 : blend
@@ -286,7 +308,7 @@ function CheckoutObject({
   return (
     <>
       <ambientLight intensity={1.7} />
-      <directionalLight position={[-2, 5, 3]} intensity={2.8} />
+      <directionalLight position={[-2, 7, -5]} intensity={3.2} />
       <mesh position-y={-0.055} rotation-x={-Math.PI / 2}>
         <planeGeometry args={[1.9, 1.9]} />
         <shaderMaterial vertexShader={shadowVertex} fragmentShader={shadowFragment} transparent depthWrite={false} />
@@ -313,15 +335,18 @@ function CheckoutObject({
           onPointerDown={(event) => startDrag(event, expense)}
           onPointerMove={(event) => moveDrag(event, expense.id)}
           onPointerUp={(event) => finishDrag(event, expense.id)}
-          onPointerCancel={clearDrag}
-          onLostPointerCapture={clearDrag}
         >
           <SlabGeometry args={[1, 1, 1, 2, 0.026]} attach="geometry" />
-          <meshStandardMaterial
+          <meshPhysicalMaterial
             color={colorOf(expense)}
             emissive={colorOf(expense)}
-            emissiveIntensity={selectedId === expense.id ? 0.12 : 0}
-            roughness={0.84}
+            emissiveIntensity={selectedId === expense.id ? 0.10 : 0}
+            roughness={0.28}
+            clearcoat={0.8}
+            clearcoatRoughness={0.25}
+            transparent
+            opacity={selectedId === expense.id ? 0.72 : 0.60}
+            depthWrite={false}
           />
         </mesh>
       ))}
@@ -370,7 +395,7 @@ export function CheckoutScene({
         {unavailable ? (
           <p className={styles.note}>3D view is unavailable. Use the layers below.</p>
         ) : (
-          <div className={styles.render}>
+          <div className={styles.render} data-drag-enabled={showTray}>
             <SceneBoundary onUnavailable={handleUnavailable}>
               <Canvas
                 orthographic
@@ -415,6 +440,7 @@ export function CheckoutScene({
                 className={styles.layer}
                 type="button"
                 aria-pressed={selectedId === expense.id}
+                data-layer-id={expense.id}
                 ref={(button) => {
                   if (button) layerButtons.current.set(expense.id, button)
                   else layerButtons.current.delete(expense.id)
