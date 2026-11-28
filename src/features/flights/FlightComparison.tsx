@@ -153,7 +153,8 @@ export function FlightComparison({ request, options, mode, active = true, onBack
   const activeKey = hovered ?? focused ?? (activeExpense ? flightLayerKey(activeExpense) : null)
   const sourceLabel = demo ? 'Sample fares' : 'Live search'
   const ranked = rankFlightOptions(options, drafts)
-  const comparedIds = compared ?? ranked.slice(0, maxFlightComparisonTowers).map(({ option }) => option.id)
+  const defaults = demo ? ranked.filter(({ option }) => !option.capturedFare) : ranked
+  const comparedIds = compared ?? defaults.slice(0, maxFlightComparisonTowers).map(({ option }) => option.id)
   const prices = comparedIds.flatMap((id) => ranked.find(({ option }) => option.id === id) ?? [])
   const primaryIndex = prices.findIndex(({ option }) => option.id === primaryId)
   if (prices.length === maxFlightComparisonTowers && primaryIndex >= 0 && primaryIndex !== 1) {
@@ -163,6 +164,7 @@ export function FlightComparison({ request, options, mode, active = true, onBack
   const maxLayers = Math.max(1, ...prices.map(({ option }) => option.expenses.length))
   const comparisonPrice = prices.find(({ option }) => option.id === (hoveredTotal ?? focusedTotal ?? pinnedTotal))
   const canCompare = prices.length > 1 && new Set(prices.map(({ option }) => option.currency ?? 'GBP')).size === 1
+    && (!demo || prices.every(({ option }) => Boolean(option.capturedFare) === Boolean(prices[0].option.capturedFare)))
   const lowestTotal = Math.min(...prices.map(({ total }) => total))
   const currencies = new Set(ranked.map(({ option }) => option.currency ?? 'GBP'))
   const origin = request.origin || options[0]?.origin
@@ -259,7 +261,7 @@ export function FlightComparison({ request, options, mode, active = true, onBack
 
   return (
     <section className={styles.comparison} ref={root} aria-labelledby={headingId} onKeyDown={(event) => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || (event.target instanceof Element && event.target.closest('dialog'))) return
       if (pointer.current) endDrag()
       else if (detail) closeBreakdown(detail)
       else setSelected(null)
@@ -304,9 +306,9 @@ export function FlightComparison({ request, options, mode, active = true, onBack
                   <li data-tone="extra">Extra</li>
                 </ul>
               </div>
-              <ul className={styles.options} aria-label="Fare towers" data-focused={Boolean(primaryId)}
+              <ul className={styles.options} aria-label="Fare towers"
                 style={{
-                  '--option-count': prices.length, '--layer-count': maxLayers,
+                  '--layer-count': maxLayers,
                   '--tower-columns': prices.map(({ option }) => `minmax(0, ${option.id === primaryId ? 1.6 : 1}fr)`).join(' '),
                 } as CSSProperties}>
                 {prices.map(({ option, total }) => {
@@ -354,7 +356,7 @@ export function FlightComparison({ request, options, mode, active = true, onBack
                         </p>}
                         {savings > 0 && <p className={styles.savings}>{formatFlightMoney(savings, option.currency)} projected savings</p>}
                       </header>
-                      <div className={styles.stack} aria-label={`${option.airline} price layers`}>
+                      <div className={styles.stack} data-single={layers.length === 1} aria-label={`${option.airline} price layers`}>
                         {layers.map((expense, index) => {
                           const key = flightLayerKey(expense)
                           const isSelected = selected?.optionId === option.id && selected.expenseId === expense.id
@@ -437,8 +439,7 @@ export function FlightComparison({ request, options, mode, active = true, onBack
             <ul className={styles.fareList}>
               {ranked.map(({ option, total }) => (
                 <li key={option.id}>
-                  <button type="button" onClick={() => selectFare(option)} aria-pressed={primaryId === option.id}
-                    data-compared={comparedIds.includes(option.id)}>
+                  <button type="button" onClick={() => selectFare(option)} aria-pressed={primaryId === option.id}>
                     <strong>{option.airline}</strong>
                     <span className={styles.listPrice}>{formatFlightMoney(total, option.currency)}</span>
                     <small>{option.capturedFare ? `${option.sourceName} capture · ` : demo ? 'Sample checkout · '

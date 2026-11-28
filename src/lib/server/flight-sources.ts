@@ -34,15 +34,31 @@ const sanFrancisco = /^(?:san francisco|sfo)(?:\b|$)/i
 const sydney = /^(?:sydney|syd)(?:\b|$)/i
 const united = source('united', 'United', 'https://www.united.com/en-us/flights-from-san-francisco-to-sydney')
 const directSources = [
-  { origin: london, destination: sanFrancisco, entries: [
+  { origin: london, destination: sanFrancisco, airports: ['LHR', 'SFO'], entries: [
     source('british-airways', 'British Airways', 'https://www.britishairways.com/content/flights/usa/california/san-francisco'),
     source('virgin-atlantic', 'Virgin Atlantic', 'https://flights.virginatlantic.com/en/flights-from-london-to-san-francisco'),
     { ...united, url: 'https://www.united.com/en-us/flights-from-london-to-san-francisco' },
   ] },
-  { origin: sanFrancisco, destination: sydney, entries: [united,
+  { origin: sanFrancisco, destination: sydney, airports: ['SFO', 'SYD'], entries: [united,
     source('qantas', 'Qantas', 'https://www.qantas.com/en-us/book/flight-deals/from-san-francisco-to-sydney'),
   ] },
 ]
+
+export function datedGoogleFlightsUrl(origin: string, destination: string, day: string) {
+  // shortcut: The dated Google Flights link uses an undocumented format; switch to the public form if it changes.
+  const airport = (tag: number, code: string) => [tag, 7, 8, 1, 18, 3, ...Buffer.from(code)]
+  const leg = [18, 10, ...Buffer.from(day), ...airport(106, origin), ...airport(114, destination)]
+  const tfs = Buffer.from([8, 28, 16, 2, 26, leg.length, ...leg, 64, 1, 72, 1, 112, 1,
+    130, 1, 11, 8, 255, 255, 255, 255, 255, 255, 255, 255, 255, 1, 152, 1, 2]).toString('base64url')
+  return `https://www.google.com/travel/flights/search?${new URLSearchParams({ tfs, hl: 'en-GB', gl: 'GB', curr: 'GBP' })}`
+}
+
+export function googleFlightStartUrl(request: FlightRequest) {
+  const route = directSources.find(({ origin, destination }) => origin.test(request.origin) && destination.test(request.destination))
+  if (route && request.trip === 'one-way' && request.fareClass === 'Economy' && request.travellers === 1) {
+    return datedGoogleFlightsUrl(route.airports[0], route.airports[1], request.departure)
+  }
+}
 
 export function flightSources(origin: string, destination = '') {
   // shortcut: Market selection recognises common departure airports and cities; expand via an airport directory when coverage matters.

@@ -36,11 +36,40 @@
 
 .frame {
   position: relative;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
   overflow: hidden;
+  border: 0;
   border-radius: 0.65rem;
   background: #f4f2f6;
   color: #252635;
+  cursor: zoom-in;
 }
+
+.viewer {
+  width: min(64rem, 94vw);
+  max-height: 92vh;
+  padding: 1rem;
+  border: 0;
+  border-radius: .85rem;
+  background: #221d30;
+  color: var(--flight-ink);
+}
+
+.viewer::backdrop { background: #0a071bd4; backdrop-filter: blur(9px); }
+.viewer form { display: flex; justify-content: end; margin-bottom: .5rem; }
+.viewer button {
+  min-height: 44px;
+  padding-inline: .8rem;
+  border: 0;
+  border-radius: .5rem;
+  background: #b9a5f638;
+  color: inherit;
+  cursor: pointer;
+}
+.viewer img { display: block; width: 100%; height: auto; max-height: 74vh; object-fit: contain; }
 
 .capture {
   display: block;

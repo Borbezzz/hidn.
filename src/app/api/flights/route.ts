@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { flightOptions, formatFlightMoney, maxFlightFlexDays, sampleFlightItinerary, sampleFlightOptions, type FlightRequest } from '../../../features/flights/flight-data'
 import { flightRequestErrors } from '../../../features/flights/flight-request'
 import type { FlightSearchEvent } from '../../../features/flights/flight-search'
+import { capturedDemoFares } from '../../../lib/server/flight-captures'
 import { searchLiveFlights } from '../../../lib/server/flight-search'
 
 export const runtime = 'nodejs'
@@ -77,6 +78,17 @@ async function replay(request: FlightRequest, emit: Emit, signal: AbortSignal) {
     }))
     emit({ type: 'agent', id, label, status: 'complete', message: latestQuote })
   }))
+  const sampleRequest = sampleFlightItinerary.requests[leg]
+  const captures = sampleRequest?.departure === request.departure ? capturedDemoFares(leg) : []
+  if (captures.length) {
+    emit({ type: 'agent', id: 'google', label: 'Google Flights', status: 'complete',
+      message: `${captures.length} captured fares for this date.` })
+    for (const option of captures) {
+      const [expense] = option.expenses
+      emit({ type: 'option', option: { ...option, expenses: [] } })
+      emit({ type: 'expense', optionId: option.id, expense, agentId: 'google' })
+    }
+  }
   await delay(420, undefined, { signal })
   emit({ type: 'complete' })
 }

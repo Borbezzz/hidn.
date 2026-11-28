@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { maxFlightComparisonTowers } from './flight-comparison'
 import { flightChargeTone, formatFlightMoney } from './flight-data'
 import type { FlightOption, FlightRequest } from './flight-data'
 import { initialFlightProgress, updateFlightProgress } from './flight-search'
@@ -183,7 +184,7 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
           </ul>
         </div>
         <div className={styles.towers} data-demo={mode === 'demo'}>
-          {(options.length ? options : [null, null, null]).map((option, index) => (
+          {(options.length ? options.slice(0, maxFlightComparisonTowers) : [null, null, null]).map((option, index) => (
             <div className={styles.tower} key={option?.id ?? index} aria-hidden={!option || undefined}
               data-fed={mode === 'demo' || Boolean(option?.sourceAgentId)}>
               <ol className={styles.stack} aria-label={option ? `${option.airline} price layers` : undefined}>

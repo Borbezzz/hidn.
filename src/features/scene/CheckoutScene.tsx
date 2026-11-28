@@ -15,6 +15,7 @@ const settleDuration = 0.1
 const turnDuration = 0.4
 const isometricPitch = Math.atan(1 / Math.sqrt(2))
 const motionQuery = '(prefers-reduced-motion: reduce)'
+const flightTreemapSpan = 1.43
 type ScenePresentation = {
   color: (expense: Expense) => string
   treemap: (layers: SceneLayer[], span: number) => ReactNode
@@ -272,7 +273,8 @@ function CheckoutObject({
     camera.position.set(4 * Math.cos(pitch) * Math.sin(yaw), targetY + 4 * Math.sin(pitch), 4 * Math.cos(pitch) * Math.cos(yaw))
     camera.up.set(-Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch), -Math.sin(pitch) * Math.cos(yaw))
     camera.lookAt(0, targetY, 0)
-    camera.zoom = Math.min(size.width, size.height) / sceneSpan(layers, Boolean(presentation))
+    const span = sceneSpan(layers, Boolean(presentation))
+    camera.zoom = Math.min(size.width, size.height) / (presentation ? MathUtils.lerp(span, flightTreemapSpan, turn) : span)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
 
@@ -437,7 +439,7 @@ export function CheckoutScene({
         )}
         {empty && !unavailable && <p className={styles.note}>No positive charges to show.</p>}
         {presentation && view === 'treemap' && settledView === 'treemap'
-          && presentation.treemap(layers, sceneSpan(layers, true))}
+          && presentation.treemap(layers, flightTreemapSpan)}
         {showTray && (
           <div className={styles.tray} data-state={dragState} ref={tray}>
             {dragState === 'over' ? 'Release to remove' : 'Drop optional layer to remove'}

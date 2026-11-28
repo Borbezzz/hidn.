@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { flightLayerKey, flightTotal } from './flight-comparison.ts'
+import { flightLayerKey, flightTotal, rankFlightOptions, rememberComparedFare } from './flight-comparison.ts'
 import { flightOptions, sampleFlightOptions } from './flight-data.ts'
 
 test('compares equivalent layers and keeps checked baggage distinct', () => {
@@ -14,6 +14,17 @@ test('deducts only removed charges from the selected fare', () => {
   assert.equal(flightTotal(flightOptions[0].expenses), 12900)
   assert.equal(flightTotal(flightOptions[0].expenses, ['bag']), 10100)
   assert.equal(flightTotal(flightOptions[1].expenses), 12000)
+})
+
+test('ranks projected fare totals within each currency and keeps the last three compared fares', () => {
+  const ranked = rankFlightOptions([
+    ...flightOptions,
+    { ...flightOptions[0], id: 'dollars', currency: 'USD' },
+  ], { aster: ['bag'] })
+  assert.deepEqual(ranked.map(({ option, total }) => [option.id, total]),
+    [['aster', 10100], ['daylight', 12000], ['northline', 12600], ['dollars', 12900]])
+  assert.deepEqual(rememberComparedFare(['aster', 'daylight', 'northline'], 'northline'), ['northline', 'aster', 'daylight'])
+  assert.deepEqual(rememberComparedFare(['northline', 'aster', 'daylight'], 'dollars'), ['dollars', 'northline', 'aster'])
 })
 
 test('both demo legs keep the cabin bag and two suitcases after removing the extras', () => {

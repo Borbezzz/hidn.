@@ -5,7 +5,7 @@ import { DEFAULT_H_BASE_URL } from '../agent/h-client.ts'
 import { parseMoneyToMinor, redactExcerpt } from '../agent/money.ts'
 import type { Expense } from '../contracts.ts'
 import { findProviderFares } from './flight-provider.ts'
-import { flightDateSamples, flightSources, isFlightSourcePage, linkedFlightSource, type FlightSource } from './flight-sources.ts'
+import { flightDateSamples, flightSources, googleFlightStartUrl, isFlightSourcePage, linkedFlightSource, type FlightSource } from './flight-sources.ts'
 
 const api = DEFAULT_H_BASE_URL
 const providerOrigin = new URL(api).origin
@@ -124,7 +124,7 @@ function startUrl(request: FlightRequest, source: FlightSource) {
   if (request.flightUrl || source.id !== 'google') return source.url
   const query = `Flights from ${request.origin} to ${request.destination} on ${request.departure}`
     + (request.trip === 'return' ? ` returning ${request.returnDate}` : ' one way')
-  return `${source.url}?${new URLSearchParams({ q: query, hl: 'en', gl: 'GB', curr: 'GBP' })}`
+  return googleFlightStartUrl(request) ?? `${source.url}?${new URLSearchParams({ q: query, hl: 'en', gl: 'GB', curr: 'GBP' })}`
 }
 
 function providerFetch(key: string, path: string, signal: AbortSignal, init: RequestInit = {}) {
@@ -444,14 +444,15 @@ export async function searchLiveFlights(request: FlightRequest, key: string | un
       }
     }
     if (key) {
+      const browsing = AbortSignal.any([signal, AbortSignal.timeout(75000)])
       const sources = flightSources(request.origin, request.destination)
       // shortcut: Limit active guest browsers per leg; use a provider-wide queue for higher traffic.
       const groups = [sources.filter((_, i) => i % 3 === 0), sources.filter((_, i) => i % 3 === 1),
         sources.filter((_, i) => i % 3 === 2)]
       await Promise.all(groups.map(async (group) => {
         for (const source of group) {
-          if (signal.aborted) break
-          await searchWebsite(request, source, dates, key, collect, signal)
+          if (browsing.aborted) break
+          await searchWebsite(request, source, dates, key, collect, browsing)
           publish()
         }
       }))

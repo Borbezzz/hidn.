@@ -1,5 +1,5 @@
 import Image from 'next/image'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Expense } from '../../lib/contracts'
 import { flightChargeTone, formatFlightMoney, type FlightOption } from './flight-data'
 import type { FlightSearchMode } from './flight-search'
@@ -47,12 +47,13 @@ export function FlightCapture({ fare, expense, mode, className }: {
   const [failedImage, setFailedImage] = useState<string>()
   return capture && capture !== failedImage && (
     <Image className={className} src={capture} alt="" width={captureWidth} height={captureHeight}
-      unoptimized referrerPolicy="no-referrer" onError={() => setFailedImage(capture)} />
+      loading="eager" unoptimized referrerPolicy="no-referrer" onError={() => setFailedImage(capture)} />
   )
 }
 
 export function FlightEvidence({ fare, expense, mode }: { fare: FlightOption; expense: Expense; mode: FlightSearchMode }) {
   const [failedImage, setFailedImage] = useState<string>()
+  const viewer = useRef<HTMLDialogElement>(null)
   const demo = mode === 'demo' && !fare.capturedFare
   const row = fare.expenses.findIndex(({ id }) => id === expense.id)
   const evidence = evidenceFor(fare, expense)
@@ -65,6 +66,7 @@ export function FlightEvidence({ fare, expense, mode }: { fare: FlightOption; ex
   const tone = flightChargeTone(expense)
   const category = tone === 'required' ? 'Required' : tone === 'addon' ? 'Add-on' : 'Extra'
   const summary = demo ? fare.expenses.map(({ label, amountMinor }) => `${label} ${formatFlightMoney(amountMinor, fare.currency)}`).join(', ') : null
+  const description = demo ? `${fare.airline} sample order summary. ${summary}.` : `${sourceName} fare capture for ${fare.airline}`
 
   return (
     <section className={styles.evidence} aria-label="Fare evidence" aria-live="polite">
@@ -75,11 +77,12 @@ export function FlightEvidence({ fare, expense, mode }: { fare: FlightOption; ex
       </div>
       <figure className={styles.figure}>
         {image && (
-          <div className={styles.frame} data-demo={demo}>
+          <button type="button" className={styles.frame} data-demo={demo} aria-label={`Enlarge ${sourceName} screenshot`}
+            onClick={() => viewer.current?.showModal()}>
             <Image
               className={styles.capture}
               src={image}
-              alt={demo ? `${fare.airline} sample order summary. ${summary}.` : `${sourceName} fare capture for ${fare.airline}`}
+              alt={description}
               width={captureWidth}
               height={captureHeight}
               unoptimized
@@ -96,7 +99,7 @@ export function FlightEvidence({ fare, expense, mode }: { fare: FlightOption; ex
                 aria-hidden="true"
               />
             )}
-          </div>
+          </button>
         )}
         {demo && !image && (
           <dl className={styles.sampleReceipt}>
@@ -118,6 +121,11 @@ export function FlightEvidence({ fare, expense, mode }: { fare: FlightOption; ex
         <time className={styles.captureTime} dateTime={capturedAt.toISOString()}>Read {capturedAtFormat.format(capturedAt)} London time</time>
       )}
       {source && <a className={styles.source} href={source} target="_blank" rel="noopener noreferrer">Open source <span aria-hidden="true">↗</span></a>}
+      {image && <dialog ref={viewer} aria-label={description} className={styles.viewer}>
+        <form method="dialog"><button type="submit">Close screenshot</button></form>
+        <Image src={image} alt={description} width={captureWidth} height={captureHeight}
+          unoptimized referrerPolicy="no-referrer" />
+      </dialog>}
     </section>
   )
 }
