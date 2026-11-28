@@ -43,6 +43,34 @@ test('the owner can read the session; a forged cookie cannot', async () => {
   assert.equal((await api.get(get(''), session.id)).status, 404)
 })
 
+test('the signed checkout session completes the replay through the HTTP handlers', async () => {
+  const api = setup()
+  const created = await api.create(post('{"demo":"replay"}'))
+  assert.equal(created.status, 202)
+  const { session: { id } } = await created.json()
+  const cookie = cookieOf(created)
+  const syncRequest = new Request(`https://hidn.test/api/sessions/${id}/sync`, { method: 'POST', headers: { cookie } })
+  const readyResponse = await api.sync(syncRequest, id)
+  assert.equal(readyResponse.status, 200)
+  const { session: ready } = await readyResponse.json()
+  assert.equal(ready.stage, 'ready')
+
+  const applyRequest = new Request(`https://hidn.test/api/sessions/${id}/apply`, {
+    method: 'POST',
+    headers: { cookie },
+    body: JSON.stringify({ revision: ready.revision, removeIds: ['cover'], operationId: 'http-replay-approval' }),
+  })
+  const applying = await api.apply(applyRequest, id)
+  assert.equal(applying.status, 202)
+  assert.equal((await applying.json()).session.stage, 'applying')
+  assert.equal((await (await api.sync(syncRequest, id)).json()).session.stage, 'verifying')
+  assert.equal((await (await api.sync(syncRequest, id)).json()).session.stage, 'verified')
+
+  const result = await api.get(get(cookie), id)
+  assert.equal(result.status, 200)
+  assert.equal((await result.json()).session.result.verifiedSavingsMinor, 1200)
+})
+
 test('invalid JSON returns a typed 400', async () => {
   const response = await setup().create(post('{'))
   assert.equal(response.status, 400)
