@@ -12,6 +12,13 @@
 
 .heading { margin-block-end: clamp(1.5rem, 4vh, 2.35rem); }
 
+.routeHero[data-map='true'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 25rem);
+  align-items: center;
+  gap: 1.5rem;
+}
+
 .topline, .boardHead, .breakdownHead {
   display: flex;
   align-items: center;
@@ -387,6 +394,7 @@
 
 @media (max-width: 58rem) {
   .workspace { grid-template-columns: minmax(0, 1fr); }
+  .routeHero[data-map='true'] { grid-template-columns: minmax(0, 1fr); gap: .85rem; }
 }
 
 @media (max-width: 38rem) {

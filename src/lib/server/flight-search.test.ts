@@ -61,13 +61,17 @@ test('a linked trip reads the exact page and verifies its displayed currency wit
   const flightUrl = 'https://www.google.com/travel/flights/s/share-token'
   const quote = 'Example Air 09:15 to 11:05 US$280'
   const calls: { url: string; method?: string }[] = []
+  let updates = 0
   context.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     calls.push({ url, method: init?.method })
     if (init?.method === 'POST') {
-      assert.equal(JSON.parse(String(init.body)).overrides['agent.environments[kind=web].start_url'], flightUrl)
+      const body = JSON.parse(String(init.body))
+      assert.equal(body.overrides['agent.environments[kind=web].start_url'], flightUrl)
+      assert.equal(body.queue, true)
       return Response.json({ id: 'link-only' })
     }
     if (url.includes('/changes?')) {
+      if (updates++ === 0) return Response.json({ status: 'queued' })
       return Response.json({ status: 'completed', new_events: [{ type: 'AgentEvent', timestamp: '2026-11-28T10:00:00Z',
         data: { kind: 'observation_event', metadata: { url: flightUrl, text: quote } } }] })
     }
@@ -80,11 +84,12 @@ test('a linked trip reads the exact page and verifies its displayed currency wit
 
   const events: FlightSearchEvent[] = []
   await searchLiveFlights({ ...emptyFlightRequest, flightUrl }, 'test-key', (event) => events.push(event), new AbortController().signal)
-  assert.equal(calls.length, 3)
+  assert.equal(calls.length, 4)
   assert.ok(calls.every(({ url }) => !url.includes('skiplagged')))
   const option = events.find((event) => event.type === 'option')
   assert.equal(option?.option.currency, 'USD')
   assert.equal(option?.option.origin, 'London')
+  assert.ok(events.some((event) => event.type === 'agent' && event.status === 'queued'))
   assert.equal(events.at(-1)?.type, 'complete')
 })
 
@@ -93,6 +98,8 @@ test('a typed trip searches its departure-market sites and ranks verified offers
   const departureDate = '2099-02-08'
   const quotes = new Map([['www.skyscanner.net', 29_000], ['www.kayak.co.uk', 25_000], ['www.britishairways.com', 10_000]])
   const providerDates: string[] = []
+  let inFlight = 0
+  let highestConcurrency = 0
   context.mock.method(globalThis, 'fetch', async (value: string, init: RequestInit) => {
     const url = new URL(value)
     if (url.hostname === 'mcp.skiplagged.com') {
@@ -102,9 +109,13 @@ test('a typed trip searches its departure-market sites and ranks verified offers
       providerDates.push(rpc.params.arguments.departureDate)
       return Response.json({ id: 1, result: { structuredContent: { flights: [] } } })
     }
+    if (url.pathname.endsWith('/sessions/quota')) return Response.json({ limit: 10, available: 6 })
     if (init?.method === 'POST') {
       const id = `session-${sessions.size}`
       const request = JSON.parse(String(init.body))
+      assert.equal(request.queue, true)
+      inFlight++
+      highestConcurrency = Math.max(highestConcurrency, inFlight)
       sessions.set(id, new URL(request.overrides['agent.environments[kind=web].start_url']))
       return Response.json({ id })
     }
@@ -117,6 +128,7 @@ test('a typed trip searches its departure-market sites and ranks verified offers
       return Response.json({ status: 'completed', new_events: [{ type: 'AgentEvent', timestamp: '2026-11-28T10:00:00Z',
         data: { kind: 'observation_event', metadata: { url: observed, text: quote } } }] })
     }
+    inFlight--
     return Response.json({ latest_answer: { fares: amountMinor ? [{
       airline: 'Example Air', amountMinor, quote, departureTime: '09:15', arrivalTime: '11:05', duration: '9h 50m',
       departureDate, returnDate: '', stops: 0, layoverMinutes: 0,
@@ -129,6 +141,7 @@ test('a typed trip searches its departure-market sites and ranks verified offers
   }, 'test-key', (event) => events.push(event), new AbortController().signal)
 
   assert.equal(sessions.size, 9)
+  assert.equal(highestConcurrency, 6)
   assert.ok([...sessions.values()].some(({ hostname }) => hostname === 'www.travelsupermarket.com'))
   assert.deepEqual(providerDates.sort(), ['2099-02-06', '2099-02-07', '2099-02-08', '2099-02-09', '2099-02-10'])
   const shortlist = events.findLast((event) => event.type === 'shortlist')

@@ -24,6 +24,9 @@ export function FlightWorkspace() {
   const main = useRef<HTMLElement>(null)
   const { step, itinerary } = journey
   const activeLeg = journey.step === 'intake' ? 0 : journey.activeLeg
+  const mapLegs = journey.step === 'comparison'
+    ? journey.itinerary.requests.map((request, index) => ({ request, options: journey.results[index] ?? [] }))
+    : []
 
   useEffect(() => {
     if (!itinerary) return
@@ -96,6 +99,7 @@ export function FlightWorkspace() {
                   <div key={index} hidden={index !== activeLeg}>
                     {options.length ? (
                       <FlightComparison request={journey.itinerary.requests[index]} mode={journey.mode} options={options}
+                        mapLegs={mapLegs} legIndex={index}
                         active={step === 'comparison' && index === activeLeg}
                         onBack={() => setJourney({ ...journey, step: 'trace' })} />
                     ) : (

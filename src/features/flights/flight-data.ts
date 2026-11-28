@@ -48,6 +48,7 @@ export type FlightOption = {
   sourceAgentId?: string
   capturedFare?: boolean
   stops?: number
+  routeLegs?: readonly { origin: string; destination: string; stops?: number }[]
   layoverMinutes?: number
   evidence?: Record<string, FlightChargeEvidence>
 }

@@ -79,7 +79,7 @@ export async function findProviderFares(request: FlightRequest, signal: AbortSig
     'Content-Type': 'application/json',
     'MCP-Protocol-Version': protocol,
   })
-  const timeout = AbortSignal.any([signal, AbortSignal.timeout(12000)])
+  const timeout = AbortSignal.any([signal, AbortSignal.timeout(24000)])
   async function rpc(method: string, params?: object) {
     const response = await fetch(endpoint, {
       method: 'POST', headers, cache: 'no-store', signal: timeout,
@@ -132,6 +132,10 @@ export async function findProviderFares(request: FlightRequest, signal: AbortSig
     return [{
       id: `provider-${index + 1}`, airline: carrier, sourceName: 'Skiplagged', sourceUrl: deepLink,
       departureTime: showTime(departure.dateTime), arrivalTime: showTime(arrival.dateTime), duration,
+      routeLegs: [
+        { origin: departure.airport, destination: arrival.airport, stops: layovers },
+        ...(returnFlight ? [{ origin: returnFlight.departure.airport, destination: returnFlight.arrival.airport, stops: returnFlight.layovers }] : []),
+      ],
       stops, layoverMinutes: stops === 0 ? 0 : undefined, currency: price.currency,
       agentNote: `${route}. The fare is an indicative GBP conversion. The booking site sets the final price.${unavailable}`,
       expenses: [{ id: 'fare', label: 'Quoted fare', kind: 'item', amountMinor, removable: false, evidenceIds: ['fare'] }],

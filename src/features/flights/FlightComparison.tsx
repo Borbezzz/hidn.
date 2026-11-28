@@ -5,6 +5,8 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEve
 import type { Expense, SceneView } from '../../lib/contracts'
 import type { SceneLayer } from '../scene/scene-layout'
 import { FlightCapture, FlightEvidence } from './FlightEvidence'
+import { FlightRouteMap } from './FlightRouteMap'
+import type { FlightMapLeg } from './flight-route-map'
 import { flightLayerKey, flightTotal, maxFlightComparisonTowers, rankFlightOptions, rememberComparedFare } from './flight-comparison'
 import { flightChargeTone, formatFlightMoney, type FlightOption, type FlightRequest } from './flight-data'
 import type { FlightSearchMode } from './flight-search'
@@ -116,10 +118,12 @@ function Breakdown({ fare, selectedId, removeIds, onSelect, onClose }: {
   )
 }
 
-export function FlightComparison({ request, options, mode, active = true, onBack }: {
+export function FlightComparison({ request, options, mode, mapLegs, legIndex, active = true, onBack }: {
   request: FlightRequest
   options: readonly FlightOption[]
   mode: FlightSearchMode
+  mapLegs: readonly FlightMapLeg[]
+  legIndex: number
   active?: boolean
   onBack: () => void
 }) {
@@ -271,16 +275,22 @@ export function FlightComparison({ request, options, mode, active = true, onBack
           <button type="button" className={styles.back} onClick={onBack}>← <span>Back to activity</span></button>
           <span className={styles.mode}>{sourceLabel}</span>
         </div>
-        <h1 id={headingId} ref={heading} tabIndex={-1}>
-          {origin && destination
-            ? <>{origin} <span className={styles.arrow} aria-hidden="true">→</span><span className={styles.srOnly}> to </span> {destination}</>
-            : 'Linked fares'}
-        </h1>
-        <p className={styles.routeDetails}>
-          {departure && tripDay(departure)}{returnDate && ` – ${tripDay(returnDate)}`}
-          {!request.flightUrl && <> · {request.trip === 'return' ? 'Return' : 'One way'} · {request.fareClass}
-            {' · '}{request.travellers} {request.travellers === 1 ? 'traveller' : 'travellers'}</>}
-        </p>
+        <div className={styles.routeHero} data-map={!detail}>
+          <div>
+            <h1 id={headingId} ref={heading} tabIndex={-1}>
+              {origin && destination
+                ? <>{origin} <span className={styles.arrow} aria-hidden="true">→</span><span className={styles.srOnly}> to </span> {destination}</>
+                : 'Linked fares'}
+            </h1>
+            <p className={styles.routeDetails}>
+              {departure && tripDay(departure)}{returnDate && ` – ${tripDay(returnDate)}`}
+              {!request.flightUrl && <> · {request.trip === 'return' ? 'Return' : 'One way'} · {request.fareClass}
+                {' · '}{request.travellers} {request.travellers === 1 ? 'traveller' : 'travellers'}</>}
+            </p>
+          </div>
+          {!detail && <FlightRouteMap legs={mapLegs} activeLeg={legIndex}
+            activeOptionId={hoveredTotal ?? focusedTotal ?? primaryId ?? pinnedTotal} />}
+        </div>
       </header>
 
       <div className={styles.workspace}>
