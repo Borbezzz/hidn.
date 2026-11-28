@@ -10,6 +10,9 @@ test('guest checkout verifies each charge, resumes the same browser to remove an
   const request = { ...sampleFlightItinerary.requests[0], seat: 'Any seat' as const, baggage: 'Personal item' as const, extras: { insurance: true } }
   const initial = checkoutOffer(offer, request, 'demo')!
   assert.ok(readCheckoutTicket(initial))
+  const stroller = checkoutOffer(offer, { ...request, extras: { stroller: true } }, 'live')
+  assert.ok(stroller)
+  assert.deepEqual(readCheckoutTicket(stroller)?.wanted, [{ id: 'stroller', label: 'one baby stroller or pushchair' }])
   assert.equal(readCheckoutTicket(initial + 's'), undefined)
   assert.equal(checkoutOffer({ ...offer, sourceUrl: 'https://www.google.com.example.org/travel/flights' }, request, 'live'), undefined)
   const flightQuote = 'LHR SFO 8 February 2027 06:00 – 14:25'

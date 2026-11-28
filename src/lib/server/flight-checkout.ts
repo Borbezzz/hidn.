@@ -6,13 +6,14 @@ import { createHClient } from '../agent/h-client.ts'
 import type { Expense } from '../contracts.ts'
 import { evidenceLoader, hasObservedPrice, hasOfferTimes, runAgent } from './flight-search.ts'
 
-const extras = z.enum(['bag', 'checked-bags', 'seat', 'bike', 'insurance'])
-type Extra = z.infer<typeof extras>
+export const flightCheckoutExtra = z.enum(['bag', 'checked-bags', 'seat', 'bike', 'stroller', 'insurance'])
+type Extra = z.infer<typeof flightCheckoutExtra>
 const labels: Record<Extra, RegExp> = {
   bag: /cabin|carry.?on/i,
   'checked-bags': /check.?ed|hold bag/i,
   seat: /seat/i,
   bike: /bi(cycle|ke)|sports equipment/i,
+  stroller: /stroller|pushchair|pram/i,
   insurance: /insurance|travel protection/i,
 }
 
@@ -45,11 +46,11 @@ const tokenSchema = z.object({
   arrivalTime: z.string(),
   fareClass: z.string(),
   travellers: z.int().min(1).max(9),
-  wanted: z.array(z.object({ id: extras, label: z.string() })).max(5),
+  wanted: z.array(z.object({ id: flightCheckoutExtra, label: z.string() })).max(flightCheckoutExtra.options.length),
   expires: z.int(),
   session: z.object({
     id: z.string().regex(/^[\w-]+$/), cursor: z.int().nonnegative(), turn: z.uuid(),
-    selected: z.array(extras).max(5), editable: z.array(extras).max(5),
+    selected: z.array(flightCheckoutExtra).max(flightCheckoutExtra.options.length), editable: z.array(flightCheckoutExtra).max(flightCheckoutExtra.options.length),
   }).optional(),
 })
 type Ticket = z.infer<typeof tokenSchema>
@@ -84,6 +85,7 @@ export function checkoutOffer(option: FlightOption, request: FlightRequest, mode
   if (checked) wanted.push({ id: 'checked-bags', label: `${checked} checked ${checked === 1 ? 'suitcase' : 'suitcases'} total` })
   if (request.seat !== 'Any seat') wanted.push({ id: 'seat', label: `${request.seat.toLowerCase()} seat per traveller` })
   if (request.extras?.bike) wanted.push({ id: 'bike', label: 'one checked bicycle' })
+  if (request.extras?.stroller) wanted.push({ id: 'stroller', label: 'one baby stroller or pushchair' })
   if (request.extras?.insurance) wanted.push({ id: 'insurance', label: 'travel insurance for this trip' })
   const data = tokenSchema.safeParse({
     airline: option.airline, start, origin: option.routeLegs?.[0]?.origin || option.origin || request.origin,
@@ -121,12 +123,12 @@ const answerSchema = z.object({
   totalQuote: excerpt.optional(),
   link: z.url().nullish(),
   lines: z.array(z.object({
-    id: z.enum(['fare', 'taxes', ...extras.options]),
+    id: z.enum(['fare', 'taxes', ...flightCheckoutExtra.options]),
     label: z.string().trim().min(3).max(100),
     amountMinor: amount,
     quote: excerpt,
     editable: z.boolean(),
-  })).max(7),
+  })).max(flightCheckoutExtra.options.length + 2),
 })
 
 function matchText(text: string, quote: string) {

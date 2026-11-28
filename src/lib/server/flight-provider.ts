@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { formatFlightMoney, type FlightOption, type FlightRequest } from '../../features/flights/flight-data.ts'
+import { matchesFlightDeparture } from '../../features/flights/flight-request.ts'
 import { parseMoneyToMinor } from '../agent/money.ts'
 
 const endpoint = 'https://mcp.skiplagged.com/mcp'
@@ -150,6 +151,6 @@ export async function findProviderFares(request: FlightRequest, signal: AbortSig
       evidence: { fare: { sourceName: 'Skiplagged', sourceUrl: deepLink, excerpt: quote, capturedAt: at,
         annotation: 'Provider fare for the whole trip. GBP is indicative and optional extras may cost more.' } },
     }]
-  }).sort((left, right) => left.expenses[0].amountMinor - right.expenses[0].amountMinor)
+  }).filter(({ departureTime }) => matchesFlightDeparture(departureTime, request.departurePeriod)).sort((left, right) => left.expenses[0].amountMinor - right.expenses[0].amountMinor)
   return options.slice(0, resultLimit)
 }

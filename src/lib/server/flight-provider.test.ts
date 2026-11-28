@@ -21,6 +21,7 @@ test('provider search verifies card scope and forwards the exact trip filters', 
       id: 1,
       result: { structuredContent: { flights: [
         offer,
+        { ...offer, departure: { airport: 'LHR', dateTime: '2026-12-04T12:00:00+00:00' } },
         { ...offer, deepLink: 'https://skiplagged.com.example/flights/LHR/LIS' },
         { ...offer, attributes: ['hidden-city'] },
       ] } },
@@ -33,7 +34,7 @@ test('provider search verifies card scope and forwards the exact trip filters', 
   const results = await findProviderFares({
     origin: 'London', destination: 'Lisbon', departure: '2026-12-04', returnDate: '',
     trip: 'one-way', fareClass: 'Premium economy', travellers: 2, seat: 'Any seat',
-    baggage: 'Cabin bag', maxStops: '1', maxLayoverHours: 2.5,
+    baggage: 'Cabin bag', departurePeriod: 'Morning', maxStops: '1', maxLayoverHours: 2.5,
   }, new AbortController().signal)
 
   const search = calls.at(-1)?.params as { arguments: Record<string, unknown> }
@@ -43,6 +44,7 @@ test('provider search verifies card scope and forwards the exact trip filters', 
   assert.equal(search.arguments.adults, 2)
   assert.equal(search.arguments.includeHiddenCity, false)
   assert.equal(results.length, 1)
+  assert.equal(results[0].departureTime, '09:00')
   assert.equal(results[0].expenses[0].amountMinor, 12_345)
   assert.equal(results[0].evidence?.fare.sourceUrl, source)
 })

@@ -157,7 +157,7 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
   const scaleOptions = sampleFlightOptions[sampleLeg] ?? visibleOptions
   const frame = flightStackFrame(Math.max(0, ...scaleOptions.map(({ expenses }) => expenses.length)))
   const criteria = request.flightUrl ? [legLabel, dates] : [legLabel, request.trip === 'return' ? 'Return' : 'One way', dates,
-    request.flexDays ? `±${request.flexDays} days` : null, request.fareClass,
+    request.flexDays ? `±${request.flexDays} days` : null, request.fareClass, request.departurePeriod,
     `${request.travellers} ${request.travellers === 1 ? 'traveller' : 'travellers'}`]
   const title = status === 'complete' ? 'Your fares are ready' : status === 'error' ? 'Search paused' : 'Finding your fares'
 

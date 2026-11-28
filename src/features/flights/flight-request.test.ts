@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { flightRequestErrors, isGoogleFlightsUrl, publicFlightUrl, readFlightItinerary, readFlightRequest } from './flight-request.ts'
+import { flightRequestErrors, isGoogleFlightsUrl, matchesFlightDeparture, publicFlightUrl, readFlightItinerary, readFlightRequest } from './flight-request.ts'
 
 const today = '2026-11-28'
 
@@ -90,4 +90,24 @@ test('keeps the requested extras on every leg and ignores declined insurance', (
     assert.equal(leg.baggage, 'Cabin bag')
     assert.deepEqual(leg.extras, { checkedBags: 2, bike: true, insurance: false })
   }
+})
+
+test('reads distinct departure times for itinerary legs and a requested stroller', () => {
+  const legs = readFlightItinerary(
+    'London to San Francisco on 8 Feb 2027 in the morning, then San Francisco to Sydney on 15 Feb 2027 in the evening with a baby stroller',
+    today,
+  )
+  assert.deepEqual(legs.map((leg) => leg.departurePeriod), ['Morning', 'Evening'])
+  assert.ok(legs.every((leg) => leg.extras?.stroller))
+  assert.equal(readFlightRequest('London to Paris without a baby stroller', today).extras?.stroller, undefined)
+})
+
+test('departure periods meet at six-hour boundaries in airport local time', () => {
+  assert.ok(matchesFlightDeparture('00:00', 'Overnight'))
+  assert.ok(matchesFlightDeparture('06:00', 'Morning'))
+  assert.ok(matchesFlightDeparture('11:59', 'Morning'))
+  assert.equal(matchesFlightDeparture('12:00', 'Morning'), false)
+  assert.ok(matchesFlightDeparture('12:00', 'Afternoon'))
+  assert.ok(matchesFlightDeparture('18:00', 'Evening'))
+  assert.ok(matchesFlightDeparture('02:45', undefined))
 })

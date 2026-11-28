@@ -1,4 +1,4 @@
-import { maxFlightFlexDays, type FlightRequest } from './flight-data.ts'
+import { flightDeparturePeriods, maxFlightFlexDays, type FlightRequest } from './flight-data.ts'
 
 export const emptyFlightRequest: FlightRequest = {
   origin: '',
@@ -60,6 +60,10 @@ export function shiftFlightDate(value: string, days: number) {
   return date.toISOString().slice(0, 10)
 }
 
+export function matchesFlightDeparture(time: string, period: FlightRequest['departurePeriod']) {
+  return !period || flightDeparturePeriods[Math.floor(Number(time.slice(0, 2)) / 6)] === period
+}
+
 function flightDates(text: string, today: string) {
   const expanded = text.replace(dateRange, (_, start, end, month, year) => {
     const suffix = year ? ` ${month} ${year}` : ` ${month}`
@@ -108,12 +112,15 @@ export function readFlightRequest(text: string, today = localDate()): FlightRequ
     : /\b(?:non[- ]?stop|direct|(?:no|zero|0) stops?)\b/i.test(request) ? '0' : undefined
   const hours = /\b(?:layovers?|stopovers?)\s+(?:(?:under|up to|max(?:imum)?(?: of)?|less than)\s+)?(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|h)\b/i.exec(request)?.[1]
     ?? /\b(\d+(?:\.\d+)?)\s*[- ]?\s*(?:hours?|hrs?|h)\s+(?:layovers?|stopovers?)\b/i.exec(request)?.[1]
+  const departurePeriod = flightDeparturePeriods.find((period) =>
+    new RegExp(`\\b(?:${period} (?:flights?|departures?)|(?:in the|depart(?:ing)?(?: in the)?) ${period})\\b`, 'i').test(request))
   const timeValue = /£\s*(\d+(?:\.\d+)?)\s*(?:\/\s*(?:hours?|hrs?|h)|(?:an|per)\s+hour)\b/i.exec(request)?.[1]
   const flex = /(?:±|\+\s*\/\s*-|\bplus or minus)\s*(\d+)\s*days?\b/i.exec(request)?.[1]
 
   const bagCount = /\b(one|two|three|four|[1-4])\s+(?:large\s+)?(?:checked|hold)[- ](?:bags?|suitcases?|luggage)\b/i.exec(request)?.[1].toLowerCase()
   const checkedBags = bagCount && (['one', 'two', 'three', 'four'].indexOf(bagCount) + 1 || Number(bagCount))
   const bike = /\b(?:bike|bicycle)(?:[- ]check[- ]in)?\b/i.test(request) && !/\b(?:no|without) (?:a )?(?:bike|bicycle)\b/i.test(request)
+  const stroller = /\b(?:stroller|pushchair|pram)\b/i.test(request) && !/\b(?:no|without) (?:a )?(?:baby )?(?:stroller|pushchair|pram)\b/i.test(request)
   const insurance = /\btravel insurance\b/i.test(request) && !/\b(?:no|without) travel insurance\b/i.test(request)
 
   return {
@@ -123,6 +130,7 @@ export function readFlightRequest(text: string, today = localDate()): FlightRequ
     returnDate: trip === 'return' ? returnDate || (validDate(linkReturn) ? linkReturn : '') : '',
     trip,
     ...(flex && { flexDays: Number(flex) }),
+    ...(departurePeriod && { departurePeriod }),
     fareClass: /\bpremium economy\b/i.test(request) ? 'Premium economy'
       : /\bbusiness(?: class)?\b/i.test(request) ? 'Business'
         : /\bfirst class\b/i.test(request) ? 'First' : 'Economy',
@@ -131,7 +139,9 @@ export function readFlightRequest(text: string, today = localDate()): FlightRequ
       : /\baisle(?: seat)?\b/i.test(request) ? 'Aisle' : 'Any seat',
     baggage: /\b(?:checked|hold)[- ](?:bag|luggage)\b/i.test(request) ? 'Checked bag'
       : /\b(?:cabin[- ]bag|carry[- ]on)\b/i.test(request) ? 'Cabin bag' : 'Personal item',
-    ...((checkedBags || bike || insurance) && { extras: { checkedBags: checkedBags || undefined, bike, insurance } }),
+    ...((checkedBags || bike || stroller || insurance) && {
+      extras: { checkedBags: checkedBags || undefined, bike, ...(stroller && { stroller }), insurance },
+    }),
     ...(maxStops && { maxStops }),
     ...(hours && maxStops !== '0' && { maxLayoverHours: Number(hours) }),
     ...(timeValue && maxStops !== '0' && { timeValuePerHour: Number(timeValue) }),

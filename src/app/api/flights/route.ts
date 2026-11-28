@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
-import { flightOptions, formatFlightMoney, maxFlightFlexDays, sampleFlightItinerary, sampleFlightOptions, type FlightRequest } from '../../../features/flights/flight-data'
+import { flightDeparturePeriods, flightOptions, formatFlightMoney, maxFlightFlexDays, sampleFlightItinerary, sampleFlightOptions, type FlightRequest } from '../../../features/flights/flight-data'
 import { flightRequestErrors } from '../../../features/flights/flight-request'
 import type { FlightSearchEvent } from '../../../features/flights/flight-search'
 import { addDemoLayers, capturedDemoFares, recordedProviderFares } from '../../../lib/server/flight-captures'
@@ -18,11 +18,12 @@ const requestSchema = z.strictObject({
   returnDate: z.union([z.iso.date(), z.literal('')]),
   trip: z.enum(['one-way', 'return']),
   flexDays: z.int().min(0).max(maxFlightFlexDays).optional(),
+  departurePeriod: z.enum(flightDeparturePeriods).optional(),
   fareClass: z.enum(['Economy', 'Premium economy', 'Business', 'First']),
   travellers: z.int().min(1).max(9),
   seat: z.enum(['Any seat', 'Window', 'Aisle']),
   baggage: z.enum(['Personal item', 'Cabin bag', 'Checked bag']),
-  extras: z.strictObject({ checkedBags: z.int().min(1).max(4).optional(), bike: z.boolean().optional(), insurance: z.boolean().optional() }).optional(),
+  extras: z.strictObject({ checkedBags: z.int().min(1).max(4).optional(), bike: z.boolean().optional(), stroller: z.boolean().optional(), insurance: z.boolean().optional() }).optional(),
   maxStops: z.enum(['any', '0', '1']).optional(),
   maxLayoverHours: z.number().min(0).max(24).optional(),
   timeValuePerHour: z.number().min(0).max(9999).optional(),

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { setTimeout as delay } from 'node:timers/promises'
 import { formatFlightMoney, type FlightOption, type FlightRequest } from '../../features/flights/flight-data.ts'
+import { matchesFlightDeparture } from '../../features/flights/flight-request.ts'
 import type { FlightAgentStatus, FlightSearchEvent } from '../../features/flights/flight-search.ts'
 import { DEFAULT_H_BASE_URL } from '../agent/h-client.ts'
 import { parseMoneyToMinor, redactExcerpt } from '../agent/money.ts'
@@ -157,7 +158,7 @@ function isRelevant(fare: Fare, request: FlightRequest, dates: ReturnType<typeof
       && (!request.returnDate || fare.returnDate === request.returnDate)
       && (request.trip !== 'one-way' || !fare.returnDate)
     : dates.some(({ departure, returnDate }) => fare.departureDate === departure && fare.returnDate === returnDate)
-  return dateMatches
+  return dateMatches && matchesFlightDeparture(fare.departureTime, request.departurePeriod)
     && (!fare.returnDate || fare.returnDate >= fare.departureDate)
     && (!request.maxStops || request.maxStops === 'any' || fare.stops <= Number(request.maxStops))
     && (request.maxLayoverHours === undefined || fare.stops === 0
@@ -383,14 +384,14 @@ async function searchWebsite(request: FlightRequest, source: FlightSource, dates
   const criteria = linked
     ? { origin: request.origin, destination: request.destination, departure: request.departure, returnDate: request.returnDate }
     : { origin: request.origin, destination: request.destination, dates, trip: request.trip,
-      fareClass: request.fareClass, travellers: request.travellers, maxStops: request.maxStops,
+      fareClass: request.fareClass, travellers: request.travellers, maxStops: request.maxStops, departurePeriod: request.departurePeriod,
       maxLayoverHours: request.maxLayoverHours }
   const trip = JSON.stringify(criteria)
   const scout = source
   const readEvidence = evidenceLoader(key, signal, source.label)
   const instructions = linked
     ? 'Read the flights available from the pasted results page only. Preserve its routes, dates, travellers and cabin, and report the actual cities or airport codes and dates shown. Treat any blank fields in the trip data as unknown. If the link cannot be opened or there are no priced flight offers in its own results, return an empty list. Use the page’s displayed currency and identify it explicitly; never convert the price.'
-    : 'Use the public flight search to find matching flights for the provided data. Check the route, cabin and travellers. The dates array gives acceptable departure and return pairs, with the preferred pair first. Use the preferred date and other listed pairs if the site makes it quick to do so. Display GBP; omit prices if the site cannot display that currency.'
+    : 'Use the public flight search to find matching flights for the provided data. Check the route, cabin and travellers. The dates array gives acceptable departure and return pairs, with the preferred pair first. Use the preferred date and other listed pairs if the site makes it quick to do so. If departurePeriod is set, use the outbound local time: Overnight 00:00–05:59, Morning 06:00–11:59, Afternoon 12:00–17:59, Evening 18:00–23:59. Display GBP; omit prices if the site cannot display that currency.'
   activity(emit, scout, `Opening ${source.label}.`)
   const { answer, observations, issue } = await runAgent({
     key, agent: scout, source, start: startUrl(request, source), schema: linked ? linkedFaresSchema : faresSchema,

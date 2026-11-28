@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { readCheckoutTicket, updateFlightCheckout } from '../../../../lib/server/flight-checkout'
+import { flightCheckoutExtra, readCheckoutTicket, updateFlightCheckout } from '../../../../lib/server/flight-checkout'
 
 export const runtime = 'nodejs'
 export const maxDuration = 160
@@ -7,7 +7,7 @@ export const maxDuration = 160
 const body = z.strictObject({
   token: z.string().max(4500),
   change: z.strictObject({
-    id: z.enum(['bag', 'checked-bags', 'seat', 'bike', 'insurance']),
+    id: flightCheckoutExtra,
     selected: z.boolean(),
   }).optional(),
 })

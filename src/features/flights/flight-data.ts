@@ -1,6 +1,7 @@
 import type { Expense } from '../../lib/contracts'
 
 export const maxFlightFlexDays = 30
+export const flightDeparturePeriods = ['Overnight', 'Morning', 'Afternoon', 'Evening'] as const
 
 export type FlightRequest = {
   origin: string
@@ -9,11 +10,12 @@ export type FlightRequest = {
   returnDate: string
   trip: 'return' | 'one-way'
   flexDays?: number
+  departurePeriod?: typeof flightDeparturePeriods[number]
   fareClass: 'Economy' | 'Premium economy' | 'Business' | 'First'
   travellers: number
   seat: 'Any seat' | 'Window' | 'Aisle'
   baggage: 'Personal item' | 'Cabin bag' | 'Checked bag'
-  extras?: { checkedBags?: number; bike?: boolean; insurance?: boolean }
+  extras?: { checkedBags?: number; bike?: boolean; stroller?: boolean; insurance?: boolean }
   maxStops?: 'any' | '0' | '1'
   maxLayoverHours?: number
   timeValuePerHour?: number
