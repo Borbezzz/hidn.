@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { formatFlightMoney, type FlightOption, type FlightRequest } from '../../features/flights/flight-data.ts'
 import { parseMoneyToMinor } from '../agent/money.ts'
@@ -81,10 +82,17 @@ export async function findProviderFares(request: FlightRequest, signal: AbortSig
   })
   const timeout = AbortSignal.any([signal, AbortSignal.timeout(24000)])
   async function rpc(method: string, params?: object) {
-    const response = await fetch(endpoint, {
+    const send = () => fetch(endpoint, {
       method: 'POST', headers, cache: 'no-store', signal: timeout,
       body: JSON.stringify({ jsonrpc: '2.0', ...(method.startsWith('notifications/') ? {} : { id: 1 }), method, params }),
     })
+    let response = await send()
+    const retryAfter = response.headers.get('Retry-After')
+    if (response.status === 429 && retryAfter && /^\d+$/.test(retryAfter) && Number(retryAfter) <= 3) {
+      await response.body?.cancel()
+      await delay(Number(retryAfter) * 1000, undefined, { signal: timeout })
+      response = await send()
+    }
     if (!response.ok) throw new Error(`Skiplagged request returned ${response.status}`)
     const session = response.headers.get('Mcp-Session-Id')
     if (session) headers.set('Mcp-Session-Id', session)

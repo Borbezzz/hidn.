@@ -172,7 +172,7 @@ test('a typed trip searches its departure-market sites and ranks verified offers
     trip: 'one-way', flexDays: 2,
   }, 'test-key', (event) => events.push(event), new AbortController().signal)
 
-  assert.equal(sessions.size, 9)
+  assert.equal(sessions.size, 12)
   assert.equal(highestConcurrency, 6)
   assert.ok([...sessions.values()].some(({ hostname }) => hostname === 'www.travelsupermarket.com'))
   assert.deepEqual(providerDates.sort(), ['2099-02-06', '2099-02-07', '2099-02-08', '2099-02-09', '2099-02-10'])

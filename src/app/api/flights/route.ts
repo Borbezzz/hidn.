@@ -3,7 +3,8 @@ import { z } from 'zod'
 import { flightOptions, formatFlightMoney, maxFlightFlexDays, sampleFlightItinerary, sampleFlightOptions, type FlightRequest } from '../../../features/flights/flight-data'
 import { flightRequestErrors } from '../../../features/flights/flight-request'
 import type { FlightSearchEvent } from '../../../features/flights/flight-search'
-import { capturedDemoFares } from '../../../lib/server/flight-captures'
+import { capturedDemoFares, recordedProviderFares } from '../../../lib/server/flight-captures'
+import { checkoutOffer } from '../../../lib/server/flight-checkout'
 import { searchLiveFlights } from '../../../lib/server/flight-search'
 
 export const runtime = 'nodejs'
@@ -21,6 +22,7 @@ const requestSchema = z.strictObject({
   travellers: z.int().min(1).max(9),
   seat: z.enum(['Any seat', 'Window', 'Aisle']),
   baggage: z.enum(['Personal item', 'Cabin bag', 'Checked bag']),
+  extras: z.strictObject({ checkedBags: z.int().min(1).max(4).optional(), bike: z.boolean().optional(), insurance: z.boolean().optional() }).optional(),
   maxStops: z.enum(['any', '0', '1']).optional(),
   maxLayoverHours: z.number().min(0).max(24).optional(),
   timeValuePerHour: z.number().min(0).max(9999).optional(),
@@ -58,7 +60,7 @@ async function replay(request: FlightRequest, emit: Emit, signal: AbortSignal) {
   await delay(780, undefined, { signal })
   for (const option of options) {
     const evidence = leg < 0 ? undefined : Object.fromEntries(option.expenses.map((expense) => [
-      expense.id, { excerpt: `${option.airline} · ${request.origin} → ${request.destination} · ${expense.label} ${formatFlightMoney(expense.amountMinor)}` },
+      expense.id, { imageUrl: `/flight-evidence/${option.id}.webp`, excerpt: `${option.airline} · ${request.origin} → ${request.destination} · ${expense.label} ${formatFlightMoney(expense.amountMinor)}` },
     ]))
     emit({ type: 'option', option: { ...option, sourceName: option.airline, evidence, expenses: [] } })
   }
@@ -81,16 +83,32 @@ async function replay(request: FlightRequest, emit: Emit, signal: AbortSignal) {
   const sampleRequest = sampleFlightItinerary.requests[leg]
   const captures = sampleRequest?.departure === request.departure ? capturedDemoFares(leg) : []
   if (captures.length) {
-    emit({ type: 'agent', id: 'google', label: 'Google Flights', status: 'working',
-      message: 'Reading captured fares for this date.' })
-    for (const option of captures) {
-      await delay(145, undefined, { signal })
-      const [expense] = option.expenses
-      emit({ type: 'option', option: { ...option, expenses: [] } })
-      emit({ type: 'expense', optionId: option.id, expense, agentId: 'google' })
+    const provider = recordedProviderFares(leg, request.departure)
+    const recorded = [...captures, ...provider]
+    const offers = recorded.toSorted((a, b) => a.expenses[0].amountMinor - b.expenses[0].amountMinor)
+    let target: { id: string; token: string } | undefined
+    for (const option of offers) {
+      const publicResults = captures.find((capture) => capture.airline.replace(/ air /i, ' ').toLowerCase()
+        === option.airline.replace(/ air /i, ' ').toLowerCase() && capture.departureTime === option.departureTime
+        && capture.arrivalTime.replace(/ \+\d+$/, '') === option.arrivalTime.replace(/ \+\d+$/, ''))
+      const token = checkoutOffer({ ...option, sourceUrl: publicResults?.sourceUrl ?? option.sourceUrl }, request, 'demo')
+      if (token) {
+        target = { id: option.id, token }
+        break
+      }
     }
-    emit({ type: 'agent', id: 'google', label: 'Google Flights', status: 'complete',
-      message: `${captures.length} captured fares for this date.` })
+    for (const { group, id, label } of [{ group: captures, id: 'google', label: 'Google Flights' },
+      { group: provider, id: 'skiplagged', label: 'Skiplagged' }]) {
+      if (!group.length) continue
+      emit({ type: 'agent', id, label, status: 'working', message: 'Reading recorded fares for this date.' })
+      for (const option of group) {
+        await delay(145, undefined, { signal })
+        const [expense] = option.expenses
+        emit({ type: 'option', option: { ...option, expenses: [], checkoutOffer: option.id === target?.id ? target.token : undefined } })
+        emit({ type: 'expense', optionId: option.id, expense, agentId: option.sourceAgentId })
+      }
+      emit({ type: 'agent', id, label, status: 'complete', message: `${group.length} recorded fares for this date.` })
+    }
   }
   await delay(420, undefined, { signal })
   emit({ type: 'complete' })
@@ -131,7 +149,17 @@ export async function POST(incoming: Request) {
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       const emit: Emit = (event) => {
-        if (!signal.aborted) controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`))
+        if (signal.aborted) return
+        if (event.type === 'shortlist') {
+          let issued = false
+          event = { ...event, options: event.options.map((option) => {
+            const token = !issued && checkoutOffer(option, request, 'live')
+            if (!token) return option
+            issued = true
+            return { ...option, checkoutOffer: token }
+          }) }
+        }
+        controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`))
       }
       const work = mode === 'live' ? searchLiveFlights(request, key, emit, signal) : replay(request, emit, signal)
       void work.catch(() => emit({ type: 'error', message: 'Flight search was interrupted. Please try again.' }))

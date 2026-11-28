@@ -13,6 +13,7 @@ export type FlightRequest = {
   travellers: number
   seat: 'Any seat' | 'Window' | 'Aisle'
   baggage: 'Personal item' | 'Cabin bag' | 'Checked bag'
+  extras?: { checkedBags?: number; bike?: boolean; insurance?: boolean }
   maxStops?: 'any' | '0' | '1'
   maxLayoverHours?: number
   timeValuePerHour?: number
@@ -28,6 +29,15 @@ export type FlightChargeEvidence = {
   capturedAt?: string
   imageUrl?: string
   annotation?: string
+}
+
+export type FlightCheckoutUpdate = {
+  token: string
+  expenses: Expense[]
+  evidence: Record<string, FlightChargeEvidence>
+  currency: string
+  link?: string
+  note: string
 }
 
 export type FlightOption = {
@@ -47,6 +57,8 @@ export type FlightOption = {
   sourceName?: string
   sourceAgentId?: string
   capturedFare?: boolean
+  checkoutOffer?: string
+  checkoutPrepared?: boolean
   stops?: number
   routeLegs?: readonly { origin: string; destination: string; stops?: number }[]
   layoverMinutes?: number
@@ -63,6 +75,7 @@ const sampleOutbound: FlightRequest = {
   travellers: 1,
   seat: 'Window',
   baggage: 'Cabin bag',
+  extras: { checkedBags: 2, bike: true, insurance: true },
 }
 
 export const sampleFlightItinerary: FlightItinerary = {

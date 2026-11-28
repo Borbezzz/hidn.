@@ -111,6 +111,11 @@ export function readFlightRequest(text: string, today = localDate()): FlightRequ
   const timeValue = /£\s*(\d+(?:\.\d+)?)\s*(?:\/\s*(?:hours?|hrs?|h)|(?:an|per)\s+hour)\b/i.exec(request)?.[1]
   const flex = /(?:±|\+\s*\/\s*-|\bplus or minus)\s*(\d+)\s*days?\b/i.exec(request)?.[1]
 
+  const bagCount = /\b(one|two|three|four|[1-4])\s+(?:large\s+)?(?:checked|hold)[- ](?:bags?|suitcases?|luggage)\b/i.exec(request)?.[1].toLowerCase()
+  const checkedBags = bagCount && (['one', 'two', 'three', 'four'].indexOf(bagCount) + 1 || Number(bagCount))
+  const bike = /\b(?:bike|bicycle)(?:[- ]check[- ]in)?\b/i.test(request) && !/\b(?:no|without) (?:a )?(?:bike|bicycle)\b/i.test(request)
+  const insurance = /\btravel insurance\b/i.test(request) && !/\b(?:no|without) travel insurance\b/i.test(request)
+
   return {
     origin: origin && !/^(i|we|my|any|it|the)\b/i.test(origin) ? origin : linkOrigin.toUpperCase(),
     destination: destination?.trim().replace(/\.$/, '') || linkDestination.toUpperCase(),
@@ -126,6 +131,7 @@ export function readFlightRequest(text: string, today = localDate()): FlightRequ
       : /\baisle(?: seat)?\b/i.test(request) ? 'Aisle' : 'Any seat',
     baggage: /\b(?:checked|hold)[- ](?:bag|luggage)\b/i.test(request) ? 'Checked bag'
       : /\b(?:cabin[- ]bag|carry[- ]on)\b/i.test(request) ? 'Cabin bag' : 'Personal item',
+    ...((checkedBags || bike || insurance) && { extras: { checkedBags: checkedBags || undefined, bike, insurance } }),
     ...(maxStops && { maxStops }),
     ...(hours && maxStops !== '0' && { maxLayoverHours: Number(hours) }),
     ...(timeValue && maxStops !== '0' && { timeValuePerHour: Number(timeValue) }),
@@ -154,9 +160,9 @@ export function readFlightItinerary(text: string, today = localDate()): FlightRe
   }
   if (requests.length === 1) return [readFlightRequest(text, today)]
 
-  const { fareClass, travellers, seat, baggage, maxStops, maxLayoverHours, timeValuePerHour } = readFlightRequest(text, today)
+  const { fareClass, travellers, seat, baggage, extras, maxStops, maxLayoverHours, timeValuePerHour } = readFlightRequest(text, today)
   return requests.map((request) => ({
-    ...request, trip: 'one-way', returnDate: '', fareClass, travellers, seat, baggage,
+    ...request, trip: 'one-way', returnDate: '', fareClass, travellers, seat, baggage, extras,
     maxStops, maxLayoverHours, timeValuePerHour,
   }))
 }

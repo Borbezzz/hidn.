@@ -9,7 +9,7 @@ import { FlightRouteMap } from './FlightRouteMap'
 import { FlightSlab } from './FlightSlab'
 import type { FlightMapLeg } from './flight-route-map'
 import { flightLayerKey, flightTotal, maxFlightComparisonTowers, rankFlightOptions, toggleComparedFare } from './flight-comparison'
-import { flightChargeTone, formatFlightMoney, type FlightOption, type FlightRequest } from './flight-data'
+import { flightChargeTone, formatFlightMoney, type FlightCheckoutUpdate, type FlightOption, type FlightRequest } from './flight-data'
 import type { FlightSearchMode } from './flight-search'
 import { transitionFlight } from './flight-motion'
 import { flightStackFrame, flightStackScale, layoutFlightStack } from './flight-stack'
@@ -152,7 +152,7 @@ function Breakdown({ fare, selectedId, removeIds, onSelect, onClose }: {
   )
 }
 
-export function FlightComparison({ request, options, mode, mapLegs, legIndex, active = true, onBack }: {
+export function FlightComparison({ request, options: quotes, mode, mapLegs, legIndex, active = true, onBack }: {
   request: FlightRequest
   options: readonly FlightOption[]
   mode: FlightSearchMode
@@ -162,6 +162,11 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
   onBack: () => void
 }) {
   const [selected, setSelected] = useState<Layer | null>(null)
+  const [checkouts, setCheckouts] = useState<Record<string, FlightCheckoutUpdate & { originalTotal: number }>>({})
+  const [checkoutStatus, setCheckoutStatus] = useState<Record<string, string>>({})
+  const [workingCheckout, setWorkingCheckout] = useState<string | null>(null)
+  const checkoutRequest = useRef<AbortController | null>(null)
+  useEffect(() => () => checkoutRequest.current?.abort(), [])
   const [drafts, setDrafts] = useState<Record<string, string[]>>({})
   const [comparedIds, setComparedIds] = useState<readonly string[]>([])
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -180,6 +185,12 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
     if (active) heading.current?.focus({ preventScroll: true })
   }, [active])
 
+  const options = quotes.map((quote) => {
+    const prepared = checkouts[quote.id]
+    return prepared ? { ...quote, expenses: prepared.expenses, evidence: prepared.evidence,
+      currency: prepared.currency, sourceName: prepared.evidence.fare?.sourceName ?? quote.sourceName,
+      checkoutPrepared: true, capturedFare: false } : quote
+  })
   const demo = mode === 'demo'
   const fare = options.find(({ id }) => id === selected?.optionId)
   const detail = options.find(({ id }) => id === breakdown)
@@ -197,7 +208,8 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
     .some(({ id, removable, amountMinor }) => removable && amountMinor > 0 && !drafts[option.id]?.includes(id)))
   const frame = flightStackFrame(Math.max(0, ...options.map(({ expenses }) => expenses.length)))
   const canCompare = prices.length > 1 && new Set(prices.map(({ option }) => option.currency ?? 'GBP')).size === 1
-    && prices.every(({ option }) => Boolean(option.capturedFare) === Boolean(prices[0].option.capturedFare))
+    && prices.every(({ option }) => Boolean(option.capturedFare) === Boolean(prices[0].option.capturedFare)
+      && Boolean(option.checkoutPrepared) === Boolean(prices[0].option.checkoutPrepared))
   const lowestTotal = Math.min(...prices.map(({ total }) => total))
   const currencies = new Set(ranked.map(({ option }) => option.currency ?? 'GBP'))
   const origin = request.origin || options[0]?.origin
@@ -237,8 +249,58 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
     setSelected(null)
   }
 
+  async function prepareCheckout(option: FlightOption, change?: { id: string; selected: boolean }) {
+    const current = checkouts[option.id]
+    const token = change ? current?.token : option.checkoutOffer
+    if (!token || checkoutRequest.current) return
+    const controller = new AbortController()
+    checkoutRequest.current = controller
+    setWorkingCheckout(option.id)
+    setCheckoutStatus((previous) => ({ ...previous, [option.id]: change
+      ? 'Updating the add-on at the airline…' : 'Preparing a guest checkout at the airline…' }))
+    setCheckouts((previous) => {
+      const old = previous[option.id]
+      return old ? { ...previous, [option.id]: { ...old, link: undefined } } : previous
+    })
+    try {
+      const response = await fetch('/api/flights/checkout', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+        body: JSON.stringify({ token, change }),
+      })
+      const result: { checkout?: FlightCheckoutUpdate; error?: string } = await response.json()
+      if (!response.ok || !result.checkout) throw new Error(result.error || 'The merchant checkout could not be confirmed.')
+      const updated = result.checkout
+      const kept = new Set(updated.expenses.map(({ id }) => id))
+      const removed = change ? option.expenses.filter(({ id }) => !kept.has(id)
+        && (id === change.id || drafts[option.id]?.includes(id))) : []
+      setCheckouts((previous) => ({ ...previous, [option.id]: {
+        ...updated, expenses: [...updated.expenses, ...removed],
+        evidence: { ...(change ? current?.evidence : {}), ...updated.evidence },
+        originalTotal: change && current ? current.originalTotal : flightTotal(updated.expenses),
+      } }))
+      setDrafts((previous) => ({ ...previous, [option.id]: removed.map(({ id }) => id) }))
+      setCheckoutStatus((previous) => ({ ...previous, [option.id]: updated.note }))
+      if (change) {
+        selectLayer(option.id, change.id)
+        focusLayer(option.id, change.id, !change.selected, narrow)
+      } else {
+        setSelected(null)
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) setCheckoutStatus((previous) => ({ ...previous, [option.id]: error instanceof Error
+        ? error.message : 'The merchant checkout could not be confirmed.' }))
+    } finally {
+      checkoutRequest.current = null
+      setWorkingCheckout(null)
+    }
+  }
+
   function removeExpense(option: FlightOption, expense: Expense) {
     if (!expense.removable || expense.amountMinor <= 0) return
+    if (option.checkoutPrepared) {
+      void prepareCheckout(option, { id: expense.id, selected: false })
+      return
+    }
     setDrafts((previous) => {
       const removed = previous[option.id] ?? noRemovals
       return removed.includes(expense.id) ? previous : { ...previous, [option.id]: [...removed, expense.id] }
@@ -248,6 +310,11 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
   }
 
   function undoExpense(optionId: string, expenseId: string) {
+    const option = options.find(({ id }) => id === optionId)
+    if (option?.checkoutPrepared) {
+      void prepareCheckout(option, { id: expenseId, selected: true })
+      return
+    }
     setDrafts((previous) => ({
       ...previous, [optionId]: (previous[optionId] ?? noRemovals).filter((id) => id !== expenseId),
     }))
@@ -315,8 +382,8 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
       <FlightEvidence fare={fare} expense={activeExpense} mode={mode}>
         <div className={styles.inspectionActions}>
           {!detail && activeExpense.removable && activeExpense.amountMinor > 0 && !activeRemoved && (
-            <button type="button" className={styles.removeButton} onClick={() => removeExpense(fare, activeExpense)}>
-              Remove {activeExpense.label.toLowerCase()} from plan
+            <button type="button" className={styles.removeButton} disabled={Boolean(workingCheckout && fare.checkoutPrepared)} onClick={() => removeExpense(fare, activeExpense)}>
+              Remove {activeExpense.label.toLowerCase()} {fare.checkoutPrepared ? 'at airline' : 'from plan'}
             </button>
           )}
           {activeRemoved && <p className={styles.removedNote} role="status">Removed from your plan</p>}
@@ -377,7 +444,7 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
                             aria-describedby={`${headingId}-choices`} />
                           <strong>{option.airline}</strong>
                           <span className={styles.listPrice}>{formatFlightMoney(total, option.currency)}</span>
-                          <small>{option.capturedFare ? `${option.sourceName} capture · ` : demo ? 'Sample checkout · '
+                          <small>{option.checkoutPrepared ? 'Airline checkout · ' : option.capturedFare ? `${option.sourceName} ${option.evidence?.fare?.imageUrl ? 'capture' : 'quote'} · ` : demo ? 'Sample checkout · '
                             : option.sourceName && option.sourceName !== option.airline ? `${option.sourceName} · ` : ''}{option.departureTime} – {option.arrivalTime}</small>
                         </label>
                       </li>
@@ -413,11 +480,11 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
                     const removed = drafts[option.id] ?? noRemovals
                     const layers = option.expenses.filter(({ id }) => !removed.includes(id))
                     const stack = layoutFlightStack(option.expenses, flightStackScale(options, option), frame, removed)
-                    const savings = flightTotal(option.expenses) - total
+                    const savings = (checkouts[option.id]?.originalTotal ?? flightTotal(option.expenses)) - total
                     const difference = total - lowestTotal
                     const expanded = expandedId === option.id
                     const detailsId = `${headingId}-${option.id}-details`
-                    const totalLabel = savings ? 'Projected' : option.capturedFare ? 'Captured fare' : demo ? 'Sample per traveller'
+                    const totalLabel = option.checkoutPrepared ? 'Airline checkout total' : savings ? 'Projected' : option.capturedFare ? 'Recorded fare' : demo ? 'Sample per traveller'
                       : layers.some((expense) => expense.removable) ? 'Fare + observed add-ons'
                         : 'Shown total'
                     const layoverPrice = request.timeValuePerHour && option.layoverMinutes
@@ -477,6 +544,20 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
                             <button type="button" className={`${styles.glassAction} flight-glass-panel`} data-breakdown-action={option.id}
                               onClick={() => transitionFlight(() => setBreakdown(option.id))}
                               aria-label={`View price breakdown for ${option.airline}`}>Price breakdown <span aria-hidden="true">↗</span></button>
+                            {option.checkoutOffer && (
+                              <>
+                                {checkouts[option.id]?.link && workingCheckout !== option.id ? (
+                                  <a className={`${styles.glassAction} flight-glass-panel`} href={checkouts[option.id].link}
+                                    target="_blank" rel="noopener noreferrer">Continue at airline <span aria-hidden="true">↗</span></a>
+                                ) : (
+                                  <button type="button" className={`${styles.glassAction} flight-glass-panel`} disabled={Boolean(workingCheckout)}
+                                    onClick={() => void prepareCheckout(option)}>
+                                    {option.checkoutPrepared ? 'Prepare again' : 'Prepare live checkout'}
+                                  </button>
+                                )}
+                                {checkoutStatus[option.id] && <p role="status">{checkoutStatus[option.id]}</p>}
+                              </>
+                            )}
                           </div>}
                           {savings > 0 && <p className={styles.savings}>{formatFlightMoney(-savings, option.currency)} vs original fare</p>}
                           {layoverPrice && <p className={styles.layover}>Longest stop · {layoverPrice} in travel time</p>}
@@ -486,7 +567,7 @@ export function FlightComparison({ request, options, mode, mapLegs, legIndex, ac
                                 <li key={expense.id}>
                                   <span>{expense.label} removed</span>
                                   <button type="button" className={styles.back} data-undo-layer={option.id + ':' + expense.id}
-                                    aria-label={`Undo ${expense.label} for ${option.airline}`}
+                                    aria-label={`Undo ${expense.label} for ${option.airline}`} disabled={Boolean(workingCheckout && option.checkoutPrepared)}
                                     onClick={() => undoExpense(option.id, expense.id)}>Undo</button>
                                 </li>
                               ))}

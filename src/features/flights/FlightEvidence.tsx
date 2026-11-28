@@ -45,10 +45,10 @@ export function FlightEvidence({ fare, expense, mode, children }: {
 }) {
   const [failedImage, setFailedImage] = useState<string>()
   const viewer = useRef<HTMLDialogElement>(null)
-  const demo = mode === 'demo' && !fare.capturedFare
+  const demo = mode === 'demo' && !fare.capturedFare && !fare.checkoutPrepared
   const row = fare.expenses.findIndex(({ id }) => id === expense.id)
   const evidence = evidenceFor(fare, expense)
-  const source = publicUrl(evidence?.sourceUrl ?? fare.sourceUrl)
+  const source = fare.checkoutPrepared ? undefined : publicUrl(evidence?.sourceUrl ?? fare.sourceUrl)
   const sourceName = evidence?.sourceName ?? fare.sourceName ?? fare.airline
   const capture = captureFor(fare, expense, demo)
   const image = capture !== failedImage ? capture : undefined
@@ -62,7 +62,7 @@ export function FlightEvidence({ fare, expense, mode, children }: {
   return (
     <section className={styles.evidence} aria-label="Fare evidence" aria-live="polite">
       <div className={styles.heading}>
-        <span>{sourceName} · {demo ? 'Sample checkout' : fare.capturedFare ? 'Captured fare' : image ? 'Source capture' : 'Fare evidence'}</span>
+        <span>{sourceName} · {demo ? 'Sample checkout' : fare.capturedFare ? (image ? 'Captured fare' : 'Recorded quote') : image ? 'Source capture' : 'Fare evidence'}</span>
         <h2>{expense.label}</h2>
         <p>{amount}<span data-tone={tone}>{category}</span></p>
       </div>

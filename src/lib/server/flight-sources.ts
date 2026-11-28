@@ -55,8 +55,10 @@ export function datedGoogleFlightsUrl(origin: string, destination: string, day: 
 
 export function googleFlightStartUrl(request: FlightRequest) {
   const route = directSources.find(({ origin, destination }) => origin.test(request.origin) && destination.test(request.destination))
-  if (route && request.trip === 'one-way' && request.fareClass === 'Economy' && request.travellers === 1) {
-    return datedGoogleFlightsUrl(route.airports[0], route.airports[1], request.departure)
+  const codes = route?.airports ?? [request.origin, request.destination].map((value) => value.trim().toUpperCase())
+  if (codes.every((code) => /^[A-Z]{3}$/.test(code)) && request.trip === 'one-way'
+    && request.fareClass === 'Economy' && request.travellers === 1) {
+    return datedGoogleFlightsUrl(codes[0], codes[1], request.departure)
   }
 }
 
@@ -77,7 +79,7 @@ export function flightSources(origin: string, destination = '') {
   const localUrls: Record<string, string | undefined> = urls
   const [google, ...general] = globalSources.map((entry) => ({ ...entry, url: localUrls[entry.id] ?? entry.url }))
   const carriers = directSources.find((route) => route.origin.test(origin) && route.destination.test(destination))?.entries ?? []
-  return [google, ...carriers, ...general.slice(0, general.length - carriers.length), ...regionalSources[market]]
+  return [google, ...carriers, ...general, ...regionalSources[market]]
 }
 
 const blockedAddresses = new BlockList()

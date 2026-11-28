@@ -81,3 +81,13 @@ test('uses public non-Google flight links and reads dates embedded in results UR
   assert.equal(publicFlightUrl('https://192.168.1.2/flights'), undefined)
   assert.equal(publicFlightUrl('https://someone:password@www.kayak.com/flights'), undefined)
 })
+
+
+test('keeps the requested extras on every leg and ignores declined insurance', () => {
+  const legs = readFlightItinerary('London to San Francisco on 8 February 2027, stay there for a week, then to Sydney with two large checked suitcases, a cabin bag, a bicycle and no travel insurance', today)
+  assert.equal(legs.length, 2)
+  for (const leg of legs) {
+    assert.equal(leg.baggage, 'Cabin bag')
+    assert.deepEqual(leg.extras, { checkedBags: 2, bike: true, insurance: false })
+  }
+})

@@ -1,4 +1,5 @@
 import { formatFlightMoney, type FlightOption } from '../../features/flights/flight-data.ts'
+import providerRecords from './flight-recorded-provider.json' with { type: 'json' }
 import { datedGoogleFlightsUrl } from './flight-sources.ts'
 
 type Capture = [
@@ -50,4 +51,21 @@ export function capturedDemoFares(leg: number): FlightOption[] {
       } },
     }
   })
+}
+
+
+export function recordedProviderFares(leg: number, departureDate: string): FlightOption[] {
+  return (providerRecords[leg] ?? []).map((row) => ({
+    id: row.id, airline: row.airline, departureTime: row.departureTime, arrivalTime: row.arrivalTime,
+    duration: row.duration, stops: row.stops, currency: row.currency, departureDate,
+    origin: row.route.origin, destination: row.route.destination, routeLegs: [row.route],
+    capturedFare: true, sourceAgentId: 'skiplagged', sourceName: 'Skiplagged', sourceUrl: row.sourceUrl,
+    agentNote: 'Recorded standard fare from Skiplagged’s public quote feed.',
+    expenses: [{ id: 'fare', label: 'Quoted fare', kind: 'item', amountMinor: row.amountMinor, removable: false, evidenceIds: ['fare'] }],
+    evidence: { fare: {
+      sourceName: 'Skiplagged', sourceUrl: row.sourceUrl, capturedAt: row.capturedAt,
+      excerpt: `${row.airline} · ${row.route.origin} → ${row.route.destination} · ${formatFlightMoney(row.amountMinor, row.currency)}`,
+      annotation: 'Recorded provider quote for this trip. The selling site sets the final price.',
+    } },
+  }))
 }

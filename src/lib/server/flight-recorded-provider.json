@@ -1,0 +1,57 @@
+[
+  [
+    {
+      "id": "recorded-provider-8",
+      "airline": "TAP Portugal",
+      "departureTime": "06:00",
+      "arrivalTime": "14:25",
+      "duration": "16h 25m",
+      "stops": 1,
+      "currency": "GBP",
+      "amountMinor": 30649,
+      "route": {
+        "origin": "LHR",
+        "destination": "SFO",
+        "stops": 1
+      },
+      "sourceUrl": "https://skiplagged.com/flights/view/start?trip=0c199e6%7C%7B%22count%22%3A2%2C%22key%22%3A%2267636fe%22%2C%22legs%22%3A%5B%5B%22TP1363%22%2C%22LHR%22%2C%222027-02-08T06%3A00%3A00%2B00%3A00%22%2C%22LIS%22%2C%222027-02-08T08%3A50%3A00%2B00%3A00%22%5D%2C%5B%22TP237%22%2C%22LIS%22%2C%222027-02-08T09%3A40%3A00%2B00%3A00%22%2C%22SFO%22%2C%222027-02-08T14%3A25%3A00-08%3A00%22%5D%5D%7D&tripMeta=e9bbb20%7C%7B%22cost%22%3A40200%2C%22counts%22%3A%7B%22adults%22%3A1%2C%22children%22%3A0%2C%22infants_lap%22%3A0%2C%22infants_seat%22%3A0%7D%2C%22depart%22%3A%222027-02-08%22%2C%22fare_class%22%3A%22economy%22%2C%22from%22%3A%22LON%22%2C%22key%22%3A%2267636fe%22%2C%22return%22%3A%22%22%2C%22sort%22%3A%22cost%22%2C%22source%22%3A%5B%7B%22cost%22%3A40200%2C%22source%22%3A%7B%22FAST%22%3A%5B1795876357%2C40500%5D%2C%22FlightNetwork%22%3A%5B1795875925%2C40558%5D%2C%22Gotogate%22%3A%5B1795875925%2C40558%5D%2C%22Hop2%22%3A%5B1795875924%2C52779%5D%2C%22Kiwi%22%3A%5B1795875925%2C40200%5D%2C%22Mytrip%22%3A%5B1795875924%2C41106%5D%2C%22Skyscanner%22%3A%5B1795876355%2C39600%5D%7D%7D%5D%2C%22to%22%3A%22SFO%22%7D&quantity=1&quantityChild=0&quantityInfantsLap=0&quantityInfantsSeat=0&fareClass=economy",
+      "capturedAt": "2026-11-28T14:32:37.774Z"
+    }
+  ],
+  [
+    {
+      "id": "recorded-provider-7",
+      "airline": "Alaska Airlines",
+      "departureTime": "21:13",
+      "arrivalTime": "06:25",
+      "duration": "38h 12m",
+      "stops": 1,
+      "currency": "GBP",
+      "amountMinor": 49023,
+      "route": {
+        "origin": "SFO",
+        "destination": "SYD",
+        "stops": 1
+      },
+      "sourceUrl": "https://skiplagged.com/flights/view/start?trip=119529d%7C%7B%22count%22%3A2%2C%22key%22%3A%2281314c7%22%2C%22legs%22%3A%5B%5B%22AS3141%22%2C%22SFO%22%2C%222027-02-15T21%3A13%3A00-08%3A00%22%2C%22LAX%22%2C%222027-02-15T22%3A52%3A00-08%3A00%22%5D%2C%5B%22AS5214%22%2C%22LAX%22%2C%222027-02-16T20%3A25%3A00-08%3A00%22%2C%22SYD%22%2C%222027-02-18T06%3A25%3A00%2B11%3A00%22%5D%5D%7D&tripMeta=3b4a38b%7C%7B%22cost%22%3A64390%2C%22counts%22%3A%7B%22adults%22%3A1%2C%22children%22%3A0%2C%22infants_lap%22%3A0%2C%22infants_seat%22%3A0%7D%2C%22depart%22%3A%222027-02-15%22%2C%22fare_class%22%3A%22economy%22%2C%22from%22%3A%22SFO%22%2C%22key%22%3A%2281314c7%22%2C%22return%22%3A%22%22%2C%22sort%22%3A%22cost%22%2C%22source%22%3A%5B%7B%22cost%22%3A64390%2C%22source%22%3A%7B%22FlightNetwork%22%3A%5B1795875924%2C64390%5D%2C%22Gotogate%22%3A%5B1795875924%2C64437%5D%2C%22Mytrip%22%3A%5B1795875924%2C65173%5D%2C%22Ovago%22%3A%5B1795875924%2C67058%5D%2C%22Skyscanner%22%3A%5B1795876358%2C63700%5D%7D%7D%5D%2C%22to%22%3A%22SYD%22%7D&quantity=1&quantityChild=0&quantityInfantsLap=0&quantityInfantsSeat=0&fareClass=economy",
+      "capturedAt": "2026-11-28T14:32:40.244Z"
+    },
+    {
+      "id": "recorded-provider-8",
+      "airline": "Alaska Airlines",
+      "departureTime": "20:13",
+      "arrivalTime": "06:25",
+      "duration": "39h 12m",
+      "stops": 1,
+      "currency": "GBP",
+      "amountMinor": 49023,
+      "route": {
+        "origin": "SFO",
+        "destination": "SYD",
+        "stops": 1
+      },
+      "sourceUrl": "https://skiplagged.com/flights/view/start?trip=ee247d8%7C%7B%22count%22%3A2%2C%22key%22%3A%22ed3c4a8%22%2C%22legs%22%3A%5B%5B%22AS584%22%2C%22SFO%22%2C%222027-02-15T20%3A13%3A00-08%3A00%22%2C%22LAX%22%2C%222027-02-15T21%3A45%3A00-08%3A00%22%5D%2C%5B%22AS5214%22%2C%22LAX%22%2C%222027-02-16T20%3A25%3A00-08%3A00%22%2C%22SYD%22%2C%222027-02-18T06%3A25%3A00%2B11%3A00%22%5D%5D%7D&tripMeta=ad1a73e%7C%7B%22cost%22%3A64390%2C%22counts%22%3A%7B%22adults%22%3A1%2C%22children%22%3A0%2C%22infants_lap%22%3A0%2C%22infants_seat%22%3A0%7D%2C%22depart%22%3A%222027-02-15%22%2C%22fare_class%22%3A%22economy%22%2C%22from%22%3A%22SFO%22%2C%22key%22%3A%22ed3c4a8%22%2C%22return%22%3A%22%22%2C%22sort%22%3A%22cost%22%2C%22source%22%3A%5B%7B%22cost%22%3A64390%2C%22source%22%3A%7B%22FlightNetwork%22%3A%5B1795875924%2C64390%5D%2C%22Gotogate%22%3A%5B1795875924%2C64437%5D%2C%22Mytrip%22%3A%5B1795875924%2C65173%5D%2C%22Ovago%22%3A%5B1795875924%2C67058%5D%2C%22Skyscanner%22%3A%5B1795876358%2C64058%5D%7D%7D%5D%2C%22to%22%3A%22SYD%22%7D&quantity=1&quantityChild=0&quantityInfantsLap=0&quantityInfantsSeat=0&fareClass=economy",
+      "capturedAt": "2026-11-28T14:32:40.244Z"
+    }
+  ]
+]
