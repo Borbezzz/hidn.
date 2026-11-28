@@ -31,7 +31,7 @@
 .header {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   width: min(75rem, calc(100% - 2 * clamp(1.125rem, 3vw, 2.5rem)));
   min-height: 4.25rem;
   margin-inline: auto;
