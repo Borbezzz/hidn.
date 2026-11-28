@@ -1,0 +1,24 @@
+:root {
+  color-scheme: dark;
+  background: var(--hidn-canvas);
+  color: var(--hidn-text);
+  font-family: var(--font-geist-sans), sans-serif;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100svh;
+}
+
+button, input, select, textarea {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--hidn-focus);
+  outline-offset: 3px;
+}
