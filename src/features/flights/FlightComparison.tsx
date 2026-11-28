@@ -148,6 +148,8 @@ function Breakdown({ fare, selectedId, removeIds, onSelect, onClose }: {
           ),
         }} />
       {settledView === 'treemap' && <p>Tile area shows each positive charge’s share of the total.</p>}
+      {fare.expenses.some(({ id }) => !removeIds.includes(id) && fare.evidence?.[id]?.estimated)
+        && <p>Add-on prices are demo estimates.</p>}
     </section>
   )
 }
@@ -443,6 +445,7 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
                 <ul className={styles.fareList}>
                   {ranked.map(({ option, total }) => {
                     const checked = comparedIds.includes(option.id)
+                    const hasEstimates = option.expenses.some(({ id }) => option.evidence?.[id]?.estimated && !drafts[option.id]?.includes(id))
                     return (
                       <li key={option.id} data-route-fare={option.id}>
                         <label className={styles.fareChoice}>
@@ -450,7 +453,7 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
                             disabled={!checked && comparedIds.length >= maxFlightComparisonTowers}
                             aria-describedby={`${headingId}-choices`} />
                           <strong>{option.airline}</strong>
-                          <span className={styles.listPrice}>{formatFlightMoney(total, option.currency)}</span>
+                          <span className={styles.listPrice}>{hasEstimates && '≈'}{formatFlightMoney(total, option.currency)}</span>
                           <small>{option.checkoutPrepared ? 'Airline checkout · ' : option.capturedFare ? `${option.sourceName} ${option.evidence?.fare?.imageUrl ? 'capture' : 'quote'} · ` : demo ? 'Sample checkout · '
                             : option.sourceName && option.sourceName !== option.airline ? `${option.sourceName} · ` : ''}{option.departureTime} – {option.arrivalTime}</small>
                         </label>
@@ -491,7 +494,9 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
                     const difference = total - lowestTotal
                     const expanded = expandedId === option.id
                     const detailsId = `${headingId}-${option.id}-details`
-                    const totalLabel = option.checkoutPrepared ? 'Airline checkout total' : savings ? 'Projected' : option.capturedFare ? 'Recorded fare' : demo ? 'Sample per traveller'
+                    const hasEstimates = layers.some(({ id }) => option.evidence?.[id]?.estimated)
+                    const totalLabel = option.checkoutPrepared ? 'Airline checkout total' : hasEstimates ? 'Est. with add-ons'
+                      : option.capturedFare ? 'Recorded fare' : savings ? 'Projected' : demo ? 'Sample per traveller'
                       : layers.some((expense) => expense.removable) ? 'Fare + observed add-ons'
                         : 'Shown total'
                     const layoverPrice = request.timeValuePerHour && option.layoverMinutes

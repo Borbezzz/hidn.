@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { flightOptions, formatFlightMoney, maxFlightFlexDays, sampleFlightItinerary, sampleFlightOptions, type FlightRequest } from '../../../features/flights/flight-data'
 import { flightRequestErrors } from '../../../features/flights/flight-request'
 import type { FlightSearchEvent } from '../../../features/flights/flight-search'
-import { capturedDemoFares, recordedProviderFares } from '../../../lib/server/flight-captures'
+import { addDemoLayers, capturedDemoFares, recordedProviderFares } from '../../../lib/server/flight-captures'
 import { checkoutOffer } from '../../../lib/server/flight-checkout'
 import { searchLiveFlights } from '../../../lib/server/flight-search'
 
@@ -60,7 +60,7 @@ async function replay(request: FlightRequest, emit: Emit, signal: AbortSignal) {
   await delay(780, undefined, { signal })
   for (const option of options) {
     const evidence = leg < 0 ? undefined : Object.fromEntries(option.expenses.map((expense) => [
-      expense.id, { imageUrl: `/flight-evidence/${option.id}.webp`, excerpt: `${option.airline} · ${request.origin} → ${request.destination} · ${expense.label} ${formatFlightMoney(expense.amountMinor)}` },
+      expense.id, { excerpt: `${option.airline} · ${request.origin} → ${request.destination} · ${expense.label} ${formatFlightMoney(expense.amountMinor)}` },
     ]))
     emit({ type: 'option', option: { ...option, sourceName: option.airline, evidence, expenses: [] } })
   }
@@ -97,18 +97,24 @@ async function replay(request: FlightRequest, emit: Emit, signal: AbortSignal) {
         break
       }
     }
+    const estimates = { id: 'demo-estimates', label: 'Demo add-ons' }
+    emit({ type: 'agent', ...estimates, status: 'working', message: 'Building the illustrative add-on layers.' })
+    let sampleIndex = 0
     for (const { group, id, label } of [{ group: captures, id: 'google', label: 'Google Flights' },
       { group: provider, id: 'skiplagged', label: 'Skiplagged' }]) {
       if (!group.length) continue
       emit({ type: 'agent', id, label, status: 'working', message: 'Reading recorded fares for this date.' })
       for (const option of group) {
         await delay(145, undefined, { signal })
-        const [expense] = option.expenses
-        emit({ type: 'option', option: { ...option, expenses: [], checkoutOffer: option.id === target?.id ? target.token : undefined } })
-        emit({ type: 'expense', optionId: option.id, expense, agentId: option.sourceAgentId })
+        const layered = addDemoLayers(option, options[sampleIndex++ % options.length])
+        emit({ type: 'option', option: { ...layered, expenses: [], checkoutOffer: option.id === target?.id ? target.token : undefined } })
+        for (const expense of layered.expenses) {
+          emit({ type: 'expense', optionId: option.id, expense, agentId: expense.removable ? estimates.id : id })
+        }
       }
       emit({ type: 'agent', id, label, status: 'complete', message: `${group.length} recorded fares for this date.` })
     }
+    emit({ type: 'agent', ...estimates, status: 'complete', message: 'Demo add-on layers ready.' })
   }
   await delay(420, undefined, { signal })
   emit({ type: 'complete' })

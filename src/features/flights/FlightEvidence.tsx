@@ -48,7 +48,8 @@ export function FlightEvidence({ fare, expense, mode, children }: {
   const demo = mode === 'demo' && !fare.capturedFare && !fare.checkoutPrepared
   const row = fare.expenses.findIndex(({ id }) => id === expense.id)
   const evidence = evidenceFor(fare, expense)
-  const source = fare.checkoutPrepared ? undefined : publicUrl(evidence?.sourceUrl ?? fare.sourceUrl)
+  const estimated = Boolean(evidence?.estimated)
+  const source = fare.checkoutPrepared || estimated ? undefined : publicUrl(evidence?.sourceUrl ?? fare.sourceUrl)
   const sourceName = evidence?.sourceName ?? fare.sourceName ?? fare.airline
   const capture = captureFor(fare, expense, demo)
   const image = capture !== failedImage ? capture : undefined
@@ -62,7 +63,7 @@ export function FlightEvidence({ fare, expense, mode, children }: {
   return (
     <section className={styles.evidence} aria-label="Fare evidence" aria-live="polite">
       <div className={styles.heading}>
-        <span>{sourceName} · {demo ? 'Sample checkout' : fare.capturedFare ? (image ? 'Captured fare' : 'Recorded quote') : image ? 'Source capture' : 'Fare evidence'}</span>
+        <span>{estimated ? 'Demo estimate' : <>{sourceName} · {demo ? 'Sample checkout' : fare.capturedFare ? (image ? 'Captured fare' : 'Recorded quote') : image ? 'Source capture' : 'Fare evidence'}</>}</span>
         <h2>{expense.label}</h2>
         <p>{amount}<span data-tone={tone}>{category}</span></p>
       </div>
@@ -93,11 +94,11 @@ export function FlightEvidence({ fare, expense, mode, children }: {
             )}
           </button>
         )}
-        {demo && !image && (
-          <dl className={styles.sampleReceipt}>
+        {(demo || estimated) && !image && (
+          <dl className={styles.sampleReceipt} aria-label={estimated ? 'Demo estimate summary' : 'Sample order summary'}>
             {fare.expenses.map(({ id, label, amountMinor }) => (
               <div key={id} data-selected={id === expense.id}>
-                <dt>{label}</dt><dd>{formatFlightMoney(amountMinor, fare.currency)}</dd>
+                <dt>{label}{estimated && id !== 'fare' && ' (est.)'}</dt><dd>{formatFlightMoney(amountMinor, fare.currency)}</dd>
               </div>
             ))}
           </dl>

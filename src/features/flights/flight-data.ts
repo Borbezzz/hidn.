@@ -29,6 +29,7 @@ export type FlightChargeEvidence = {
   capturedAt?: string
   imageUrl?: string
   annotation?: string
+  estimated?: boolean
 }
 
 export type FlightCheckoutUpdate = {

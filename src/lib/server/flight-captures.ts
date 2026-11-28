@@ -53,7 +53,6 @@ export function capturedDemoFares(leg: number): FlightOption[] {
   })
 }
 
-
 export function recordedProviderFares(leg: number, departureDate: string): FlightOption[] {
   return (providerRecords[leg] ?? []).map((row) => ({
     id: row.id, airline: row.airline, departureTime: row.departureTime, arrivalTime: row.arrivalTime,
@@ -68,4 +67,21 @@ export function recordedProviderFares(leg: number, departureDate: string): Fligh
       annotation: 'Recorded provider quote for this trip. The selling site sets the final price.',
     } },
   }))
+}
+
+
+export function addDemoLayers(recorded: FlightOption, sample: FlightOption): FlightOption {
+  const addOns = sample.expenses.filter(({ removable }) => removable)
+  return {
+    ...recorded,
+    expenses: [...recorded.expenses, ...addOns],
+    evidence: {
+      ...recorded.evidence,
+      ...Object.fromEntries(addOns.map(({ id, label, amountMinor }) => [id, {
+        estimated: true,
+        excerpt: `${label} · ${formatFlightMoney(amountMinor, recorded.currency)}`,
+        annotation: 'Illustrative price used in the demo.',
+      }])),
+    },
+  }
 }

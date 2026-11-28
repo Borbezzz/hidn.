@@ -4,7 +4,8 @@ import { emptyFlightRequest } from '../../features/flights/flight-request.ts'
 import type { FlightSearchEvent } from '../../features/flights/flight-search.ts'
 import { hasObservedPrice, hasOfferTimes, searchLiveFlights } from './flight-search.ts'
 import { flightDateSamples, flightSources, isFlightSourcePage } from './flight-sources.ts'
-import { capturedDemoFares } from './flight-captures.ts'
+import { sampleFlightOptions } from '../../features/flights/flight-data.ts'
+import { addDemoLayers, capturedDemoFares, recordedProviderFares } from './flight-captures.ts'
 
 test('a separate charge must match the GBP amount and exact source text', () => {
   assert.equal(hasObservedPrice('TAP Air Portugal · Cabin bag £28.50', 'Cabin bag £28.50', 2850), true)
@@ -53,6 +54,20 @@ test('captures for both demo dates retain required-only prices and screenshot pr
       assert.equal(fare.expenses[0].removable, false)
       assert.equal(fare.evidence?.fare.sourceName, 'Google Flights')
       assert.match(fare.evidence?.fare.imageUrl ?? '', /^\/flight-evidence\/google\//)
+    }
+  }
+})
+
+test('recorded demo quotes keep their covered fare and get all five illustrated add-ons', () => {
+  for (const [leg, date] of ['2027-02-08', '2027-02-15'].entries()) {
+    const recorded = [...capturedDemoFares(leg), ...recordedProviderFares(leg, date)]
+    for (const quote of recorded) {
+      const fare = addDemoLayers(quote, sampleFlightOptions[leg][0])
+      assert.deepEqual(fare.expenses.filter(({ removable }) => !removable), quote.expenses)
+      assert.deepEqual(fare.evidence?.fare, quote.evidence?.fare)
+      const addOns = fare.expenses.filter(({ removable }) => removable)
+      assert.deepEqual(addOns.map(({ id }) => id), ['bag', 'seat', 'checked-bags', 'bike', 'insurance'])
+      assert.ok(addOns.every(({ id }) => fare.evidence?.[id]?.estimated && !fare.evidence[id].sourceUrl && !fare.evidence[id].imageUrl))
     }
   }
 })
