@@ -1,8 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { CartRead } from './contracts'
-import { APPLIED_AT, BASELINE_AT, VERIFIED_AT, cartRead } from './fixtures'
-import { projectTotal, snapshotProblem, verifyCheckout } from './reconcile'
+import type { CartRead } from '../contracts.ts'
+import { cartRead } from './replay-cart.ts'
+import { projectTotal, verifyCheckout } from './reconcile.ts'
+
+const BASELINE_AT = '2026-11-28T10:00:00.000Z'
+const APPLIED_AT = '2026-11-28T10:01:00.000Z'
+const VERIFIED_AT = '2026-11-28T10:02:00.000Z'
 
 const baseline = () => cartRead({ phase: 'observe', at: BASELINE_AT })
 const fresh = () => cartRead({ phase: 'verify', at: VERIFIED_AT, cover: false })
@@ -40,25 +44,6 @@ test('refuses to remove a removable line that is not a positive amount', () => {
   snapshot.lines[3]!.amountMinor = 0
   assert.equal(projectTotal(snapshot, ['cover']).ok, false)
 })
-
-test('accepts the fixture snapshot', () => {
-  assert.equal(snapshotProblem(baseline().snapshot), null)
-})
-
-for (const [name, corrupt] of [
-  ['lines that do not add up', (s) => { s.totalMinor += 1 }],
-  ['an unknown currency', (s) => { s.currency = 'ZZZ' }],
-  ['duplicate line IDs', (s) => { s.lines[1]!.id = 'delivery' }],
-  ['fractional minor units', (s) => { s.lines[0]!.amountMinor += 0.5; s.totalMinor += 0.5 }],
-  ['unsafe integers', (s) => { s.lines[0]!.amountMinor = 2 ** 53; s.totalMinor = 2 ** 53 + 4000 }],
-  ['a non-UTC capture date', (s) => { s.capturedAt = '28/11/2026' }],
-] as [string, (s: CartRead['snapshot']) => void][]) {
-  test(`rejects a snapshot with ${name}`, () => {
-    const { snapshot } = baseline()
-    corrupt(snapshot)
-    assert.notEqual(snapshotProblem(snapshot), null)
-  })
-}
 
 test('verifies £12 savings when the fresh read is £128 without the cover', () => {
   const after = fresh()

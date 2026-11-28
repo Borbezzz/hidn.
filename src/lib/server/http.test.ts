@@ -1,0 +1,57 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createApi } from './http.ts'
+import { createReplayAgent } from './replay-agent.ts'
+import { createSessionService } from './service.ts'
+import { createMemoryStore } from './store.ts'
+
+function setup(limit = 10) {
+  const service = createSessionService({
+    store: createMemoryStore(),
+    agentFor: () => createReplayAgent({}),
+    supportedUrl: () => false,
+  })
+  return createApi({ service, secret: 'test-only-secret', secureCookies: true, createLimitPerMinute: limit })
+}
+
+const post = (body: string, cookie = '') =>
+  new Request('https://hidn.test/api/sessions', { method: 'POST', body, headers: { cookie } })
+const get = (cookie: string) => new Request('https://hidn.test/api/sessions/x?after=0', { headers: { cookie } })
+const cookieOf = (r: Response) => r.headers.get('set-cookie')!.split(';')[0]!
+
+test('creating a session returns 202 and a protected cookie', async () => {
+  const response = await setup().create(post('{"demo":"replay"}'))
+  assert.equal(response.status, 202)
+  assert.match(response.headers.get('set-cookie')!, /HttpOnly; SameSite=Lax; Max-Age=86400; Secure/)
+  assert.equal((await response.json()).session.stage, 'observing')
+})
+
+test('the owner can read the session; a forged cookie cannot', async () => {
+  const api = setup()
+  const created = await api.create(post('{"demo":"replay"}'))
+  const { session } = await created.json()
+  const cookie = cookieOf(created)
+  assert.equal((await api.get(get(cookie), session.id)).status, 200)
+  assert.equal((await api.get(get(`${cookie}x`), session.id)).status, 404)
+  assert.equal((await api.get(get(''), session.id)).status, 404)
+})
+
+test('invalid JSON returns a typed 400', async () => {
+  const response = await setup().create(post('{'))
+  assert.equal(response.status, 400)
+  assert.equal((await response.json()).error.code, 'invalid_json')
+})
+
+test('an unsupported link returns 422 with a demo option', async () => {
+  const response = await setup().create(post('{"checkoutUrl":"https://example.com"}'))
+  assert.equal(response.status, 422)
+  const body = await response.json()
+  assert.equal(body.error.code, 'unsupported_checkout')
+  assert.deepEqual(body.demo, { demo: 'replay' })
+})
+
+test('session creation is rate limited', async () => {
+  const api = setup(1)
+  await api.create(post('{"demo":"replay"}'))
+  assert.equal((await api.create(post('{"demo":"replay"}'))).status, 429)
+})
