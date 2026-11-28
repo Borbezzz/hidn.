@@ -4,7 +4,7 @@ import type { FlightOption } from './flight-data'
 const stackPixels = 268
 const labelSpacing = 56
 const faceOffset = { left: 7, right: 11 }
-export const flightStackDepth = faceOffset.left + faceOffset.right
+const stackDepth = faceOffset.left + faceOffset.right
 
 export function flightStackTotal(expenses: readonly Expense[]) {
   return expenses.reduce((total, expense) => total + Math.max(0, expense.amountMinor), 0)
@@ -18,7 +18,7 @@ export function flightStackScale(options: readonly FlightOption[], option: Fligh
 }
 
 export function flightStackFrame(layerCount: number) {
-  return Math.max(stackPixels + flightStackDepth + 24, Math.ceil(layerCount / 2) * labelSpacing + 12)
+  return Math.max(stackPixels + stackDepth + 24, Math.ceil(layerCount / 2) * labelSpacing + 12)
 }
 
 export function layoutFlightStack(expenses: readonly Expense[], scale: number, frame: number, removed: readonly string[] = []) {

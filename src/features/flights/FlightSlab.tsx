@@ -27,7 +27,7 @@ export function FlightSlab({ layer, currency }: {
             <path d={`M 0 ${callout.anchor > callout.position ? 1 : span - 1} L 14 ${callout.anchor > callout.position ? span - 1 : 1}`} />
           </svg>
           <span className={styles.callout} data-stack-callout={callout.side} style={{ bottom: callout.position - bottom }}>
-            <span data-callout-text="">{expense.label}</span><strong data-callout-text="">{amount}</strong>
+            <span>{expense.label}</span><strong>{amount}</strong>
           </span>
         </>
       )}

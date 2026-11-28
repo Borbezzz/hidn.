@@ -84,24 +84,7 @@
 .comparison [data-tone='addon'] { --tone: var(--flight-addon, #f2c969); }
 .comparison [data-tone='extra'] { --tone: var(--flight-extra, #fb8780); }
 
-.chart {
-  position: relative;
-  isolation: isolate;
-  margin-top: 1.4rem;
-}
-
-.stackLinks {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  width: 100%;
-  height: 100%;
-  fill: none;
-  stroke: #cec0ffab;
-  stroke-width: 1.25px;
-  stroke-dasharray: 4 4;
-  pointer-events: none;
-}
+.chart { margin-top: 1.4rem; }
 
 .options {
   display: grid;
@@ -161,18 +144,6 @@
 .stack {
   isolation: isolate;
   align-self: start;
-}
-
-.stackPoint {
-  position: absolute;
-  z-index: 10;
-  inset-inline-start: calc(var(--stack-gutter) + var(--stack-shape) * .26);
-  width: 5px;
-  height: 5px;
-  transform: translate(-50%, 50%);
-  border-radius: 50%;
-  background: #e6dbff;
-  pointer-events: none;
 }
 
 .layer {
@@ -425,7 +396,6 @@
   .rail { position: relative; top: auto; }
   .options, .options:has(.tower:only-child) { grid-template-columns: minmax(0, 1fr); width: 100%; gap: 1.3rem; }
   .tower { grid-template-rows: auto; grid-row: auto; }
-  .stackLinks, .stackPoint { display: none; }
   .fareFoot .inspection {
     max-width: 28rem;
     margin-top: .75rem;
@@ -445,5 +415,5 @@
   font-size: .8rem;
 }
 
-.fareHead .priceDifference { min-height: 1.25em; color: var(--flight-muted); }
+.fareHead .priceDifference { min-height: 1.25em; color: var(--flight-extra, #fb8780); }
 .fareHead .priceDifference[data-lowest='true'] { color: var(--flight-required); font-weight: 650; }

@@ -1,5 +1,6 @@
 .slab {
-  --slab-corner: 74%;
+  --slab-front: .74;
+  --slab-corner: calc(100% * var(--slab-front));
   --slab-left-y: 7px;
   --slab-right-y: 11px;
   --slab-corner-y: calc(var(--slab-left-y) + var(--slab-right-y));
@@ -41,6 +42,7 @@
 
 .shape {
   position: relative;
+  container-type: inline-size;
   width: var(--stack-shape);
   margin-inline: auto;
 }
@@ -70,12 +72,14 @@ button.charge .shape::before {
 }
 
 .faceText {
-  inset-inline: .27rem calc(100% - var(--slab-corner) + .27rem);
+  inset-inline: 0 calc(100% - var(--slab-corner));
   inset-block-start: var(--slab-left-y);
   height: var(--slab-thickness);
+  padding-inline: .27rem;
   justify-items: center;
   text-align: center;
-  transform: translateY(5px);
+  transform-origin: left top;
+  transform: skewY(atan2(var(--slab-right-y), calc(100cqw * var(--slab-front))));
 }
 
 .faceText strong, .callout strong {

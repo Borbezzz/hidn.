@@ -4,7 +4,7 @@ Use Node.js 22.18 or later. Run `npm ci` and `npm run dev`, then open [hidn.](ht
 
 The flight input opens with a London → San Francisco → Sydney itinerary. Select **Review trip** and **Search fares** to see the sample prices, or replace the text with your own trip or a public flight results link. Add one-way legs and date flexibility in the trip review.
 
-Compare fare totals using the connected stack heights. Select an optional charge to see its evidence and remove it from the plan.
+Compare fare totals using the stack heights and price differences. Select an optional charge to see its evidence and remove it from the plan.
 
 Typed searches use Skiplagged’s public flight search. With `HAI_API_KEY` set on the server, they also check Google Flights, Skyscanner, KAYAK, and other sites selected for the departure market. The app uses H’s reported spare capacity up to ten browser sessions per search and queues requests at the provider. A pasted link uses its own public results and requires the H key. Date flexibility samples up to five dates per leg, and fares include source quotes and any available captures.
 
