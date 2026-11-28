@@ -101,7 +101,7 @@
 
 .legend button { cursor: pointer; }
 .legend button:hover { background: #ffffff12; }
-.legend button[aria-pressed='true'] { border-color: #ffffff40; background: #ffffff0f; color: var(--fare-ink); }
+.legend button[aria-pressed='true'] { background: #92bfff24; color: var(--fare-ink); }
 .legend small { display: block; color: var(--fare-muted); font-size: .7rem; }
 .routes :focus-visible { outline: 2px solid var(--fare-accent); outline-offset: 1px; }
 

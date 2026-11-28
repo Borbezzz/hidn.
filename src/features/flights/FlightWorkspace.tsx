@@ -2,6 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
+import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { RibbonGlow } from '../checkout-activity/RibbonGlow'
 import { FlightIntake } from './FlightIntake'
@@ -22,6 +23,7 @@ type Journey =
 
 export function FlightWorkspace() {
   const [journey, setJourney] = useState<Journey>({ step: 'intake', itinerary: null })
+  const [homeVersion, setHomeVersion] = useState(0)
   const main = useRef<HTMLElement>(null)
   const { step, itinerary } = journey
   const activeLeg = journey.step === 'intake' ? 0 : journey.activeLeg
@@ -62,11 +64,22 @@ export function FlightWorkspace() {
         </filter>
       </svg>
       <header className={styles.header}>
-        <Image className={styles.wordmark} src="/wordmark.svg" alt="hidn." width={87} height={30} unoptimized loading="eager" />
+        <Link className={styles.home} href="/" aria-label="hidn. home" onClick={(event) => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+          event.preventDefault()
+          transitionFlight(() => {
+            setHomeVersion((version) => version + 1)
+            setJourney({ step: 'intake', itinerary: null })
+          })
+          window.scrollTo(0, 0)
+          main.current?.focus({ preventScroll: true })
+        }}>
+          <Image className={styles.wordmark} src="/wordmark.svg" alt="" width={87} height={30} unoptimized loading="eager" />
+        </Link>
       </header>
       <main className={styles.main} ref={main} tabIndex={-1} data-flight-stage="">
         {journey.step === 'intake' ? (
-          <FlightIntake initialItinerary={journey.itinerary} onSearch={(itinerary, mode) => {
+          <FlightIntake key={homeVersion} initialItinerary={journey.itinerary} onSearch={(itinerary, mode) => {
             transitionFlight(() => setJourney({ step: 'trace', itinerary, mode, activeLeg: 0, results: [] }))
           }} />
         ) : (
@@ -86,13 +99,14 @@ export function FlightWorkspace() {
             {journey.results.length === journey.itinerary.requests.length && (
               <div hidden={step !== 'comparison'}>
                 {journey.results.length > 1 && (
-                  <nav aria-label="Itinerary legs" className={`${styles.legs} flight-glass-panel`}>
+                  <nav aria-label="Itinerary legs" className={styles.legs}>
                     {journey.itinerary.requests.map((request, index) => (
                       <button type="button" key={index} aria-pressed={index === activeLeg}
                         onClick={() => {
                           if (index !== activeLeg) transitionFlight(() => setJourney({ ...journey, activeLeg: index }))
                         }}>
-                        {request.origin} → {request.destination}
+                        <span className={styles.legNumber}>Leg {index + 1}</span>
+                        {request.destination || 'Linked flight'}
                       </button>
                     ))}
                   </nav>

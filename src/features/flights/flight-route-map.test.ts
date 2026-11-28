@@ -71,3 +71,25 @@ test('merges the same airport pair in reverse and preserves text for unknown loc
   assert.equal(routes[1].origin.label, 'Unmapped origin')
   assert.equal(routes[1].arc, null)
 })
+
+test('combines a city route with its airport pair without losing fare IDs', () => {
+  const [cityFare, airportFare] = flightOptions
+  const airport = { ...airportFare, routeLegs: [{ origin: 'LHR', destination: 'SFO' }] }
+  const routes = collectMapRoutes([{ request: outbound, options: [cityFare, airport] }])
+  assert.equal(routes.length, 1)
+  assert.deepEqual([routes[0].origin.label, routes[0].destination.label], ['London', 'San Francisco'])
+  assert.deepEqual([routes[0].origin.code, routes[0].destination.code], ['LHR', 'SFO'])
+  assert.deepEqual(routes[0].faresByLeg[0], [airport.id, cityFare.id])
+})
+
+test('keeps distinct airport pairs when the city fare could use either', () => {
+  const [cityFare, first, second] = flightOptions
+  const routes = collectMapRoutes([{ request: outbound, options: [
+    cityFare,
+    { ...first, routeLegs: [{ origin: 'LHR', destination: 'SFO' }] },
+    { ...second, routeLegs: [{ origin: 'LGW', destination: 'SFO' }] },
+  ] }])
+  assert.equal(routes.length, 3)
+  assert.deepEqual(routes.map(({ origin }) => origin.code), [undefined, 'LHR', 'LGW'])
+  assert.deepEqual(routes[0].faresByLeg[0], [cityFare.id])
+})

@@ -44,11 +44,11 @@
   flex: 0 0 .45rem;
   border-radius: 50%;
   background: var(--tone, var(--flight-accent));
-  box-shadow: 0 0 .8rem var(--tone, #c5b8ff88);
+  box-shadow: 0 0 .8rem var(--tone, #89bfff88);
 }
 
 .stage {
-  padding-block: .75rem 1.6rem;
+  padding-block: .65rem 1.2rem;
 }
 
 .trip {
@@ -89,23 +89,19 @@
 .nodes {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: .55rem;
+  grid-column: 1 / -1;
+  gap: .7rem 1.2rem;
   padding: 0;
-  margin: 0 0 1.15rem;
+  margin: 0 0 .65rem;
   list-style: none;
 }
 
 .node {
   min-width: 0;
-  padding: .6rem .7rem;
-  border-radius: .75rem;
-  background: var(--flight-glass, #100c1a55);
-  box-shadow: inset 0 1px #f4eaff19;
   animation: emerge 240ms ease-out both;
 }
 
-.nodeHeading { display: flex; align-items: baseline; gap: .55rem; }
-.node[data-state='working'] { background: #b9a5f620; box-shadow: inset 0 1px #e1d4ff44; }
+.nodeHeading { display: flex; align-items: center; gap: .55rem; }
 .root[data-search-state='searching'] .node[data-state='working'] .dot { animation: pulse 1.5s ease-in-out infinite; }
 .node[data-state='queued'] { --tone: var(--flight-muted); opacity: .75; }
 .node[data-state='complete'] { --tone: var(--flight-required); }
@@ -115,7 +111,7 @@
 .node p {
   display: -webkit-box;
   min-block-size: 2.5em;
-  margin: .25rem 0 0;
+  margin: .25rem 0 0 1rem;
   overflow: hidden;
   color: var(--flight-muted);
   font-size: .76rem;
@@ -128,9 +124,12 @@
 
 .findings {
   position: relative;
-  overflow: clip;
-  padding: 1.15rem clamp(1rem, 3vw, 2.25rem) 1.35rem;
-  background: radial-gradient(ellipse, #1512235e, transparent 76%);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(13rem, 29%);
+  grid-template-rows: auto auto 1fr;
+  align-items: start;
+  gap: .6rem 1.75rem;
+  padding-block: .9rem 1.35rem;
 }
 
 .findingsHeading { color: var(--flight-muted); font-size: .8125rem; }
@@ -153,9 +152,8 @@
 
 .towers {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
-  gap: .8rem 1.5rem;
-  margin-top: .6rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .8rem .8rem;
   min-height: 13.25rem;
 }
 
@@ -193,7 +191,7 @@
 }
 
 .placeholder {
-  --tone: #57466e;
+  --tone: #3f5b7d;
   --glass-light: 18%;
   position: absolute;
   inset-inline: var(--stack-gutter);
@@ -217,27 +215,45 @@
 .feedback[role='alert'] { color: #ffc2bc; }
 
 .toolbar.actions {
-  position: sticky;
-  top: .5rem;
-  z-index: 3;
+  justify-content: flex-end;
   gap: .5rem 1rem;
-  margin-bottom: .65rem;
-  padding: .45rem .65rem .45rem .85rem;
-  border-radius: .9rem;
-  --flight-surface-tint: linear-gradient(125deg, #302643ed, #141021f2 74%);
+  margin-bottom: .5rem;
 }
 
 .next {
   justify-content: center;
   padding: .6rem 1rem;
   background: var(--flight-accent);
-  color: #181127;
+  color: #0e1b30;
   transition: transform 160ms ease-out, background 160ms ease-out;
 }
 
-.next:hover:not(:disabled) { background: #ded5ff; }
+.next:hover:not(:disabled) { background: #d6e9ff; }
 .next:active:not(:disabled) { transform: scale(.97); }
 .next:disabled { color: var(--flight-muted); background: #fff1; cursor: default; }
+
+.fares {
+  grid-column: 2;
+  grid-row: 2 / span 2;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: .825rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.fares li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .6rem;
+  padding: .32rem 0;
+  animation: emerge 260ms ease-out both;
+}
+
+.fares li + li { border-top: 1px solid #b9d9ff1c; }
+.fares strong { white-space: nowrap; font-weight: 630; }
+.fares small { margin-inline-start: .5em; color: var(--flight-muted); }
 
 @keyframes settle {
   from { opacity: 0; transform: translateY(-1.15rem) scale(.96); }
@@ -251,10 +267,12 @@
 
 @media (max-width: 55rem) {
   .nodes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .findings { grid-template-columns: minmax(0, 1fr); }
+  .fares { grid-column: 1; grid-row: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .node, .root[data-search-state='searching'] .node[data-state='working'] .dot, .layer > span:first-child { animation: none; }
+  .fares li, .node, .root[data-search-state='searching'] .node[data-state='working'] .dot, .layer > span:first-child { animation: none; }
   .beam { display: none; }
   .next { transition: none; }
 }

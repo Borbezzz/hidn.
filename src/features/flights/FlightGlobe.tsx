@@ -11,6 +11,7 @@ type GlobeRoute = {
   colour: string
   arc: readonly Vector[]
   focused: boolean
+  codes: readonly [string | undefined, string | undefined]
 }
 type Size = { width: number; height: number }
 type Drag = { id: number; x: number; y: number; view: GlobeView; moved: boolean }
@@ -49,20 +50,20 @@ function drawGlobe(canvas: HTMLCanvasElement, size: Size, view: GlobeView, route
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
   context.clearRect(0, 0, width, height)
   const light = context.createRadialGradient(x - radius * .35, y - radius * .5, radius * .08, x, y, radius)
-  light.addColorStop(0, '#302e53')
-  light.addColorStop(.72, '#201d39')
-  light.addColorStop(1, '#100f23')
+  light.addColorStop(0, '#24496b')
+  light.addColorStop(.72, '#152842')
+  light.addColorStop(1, '#0c1629')
   context.beginPath()
   context.arc(x, y, radius, 0, Math.PI * 2)
   context.fillStyle = light
   context.fill()
-  context.strokeStyle = '#797395'
+  context.strokeStyle = '#48688e'
   context.lineWidth = 1
   context.stroke()
 
   context.save()
   context.clip()
-  context.fillStyle = '#aaa5d0'
+  context.fillStyle = '#92b9df'
   context.beginPath()
   for (const point of landDots) {
     const dot = project(point)
@@ -77,7 +78,8 @@ function drawGlobe(canvas: HTMLCanvasElement, size: Size, view: GlobeView, route
   context.fill()
 
   const hasFocus = routes.some(({ focused }) => focused)
-  for (const { arc, colour, focused } of routes) {
+  const labels = new Map<string, { x: number; y: number; colour: string }>()
+  for (const { arc, colour, focused, codes } of routes) {
     context.beginPath()
     for (const path of visibleArc(arc, project)) {
       const [[firstX, firstY], ...rest] = path
@@ -85,7 +87,7 @@ function drawGlobe(canvas: HTMLCanvasElement, size: Size, view: GlobeView, route
       for (const [px, py] of rest) context.lineTo(x + px * radius, y + py * radius)
     }
     context.globalAlpha = focused || !hasFocus ? 1 : .52
-    context.strokeStyle = '#121122'
+    context.strokeStyle = '#101a2b'
     context.lineWidth = focused ? 6 : 4
     context.stroke()
     context.strokeStyle = colour
@@ -95,19 +97,35 @@ function drawGlobe(canvas: HTMLCanvasElement, size: Size, view: GlobeView, route
     context.stroke()
     context.setLineDash([])
 
-    for (const endpoint of [arc[0], arc[arc.length - 1]]) {
+    for (const [index, endpoint] of [arc[0], arc[arc.length - 1]].entries()) {
       const marker = project(endpoint)
       if (marker.depth < 0) continue
+      const markerX = x + marker.x * radius
+      const markerY = y + marker.y * radius
+      const code = codes[index]
+      if (focused && code && marker.depth > .12) labels.set(code, { x: markerX, y: markerY, colour })
       context.beginPath()
-      context.arc(x + marker.x * radius, y + marker.y * radius, focused ? 4.5 : 3, 0, Math.PI * 2)
+      context.arc(markerX, markerY, focused ? 4.5 : 3, 0, Math.PI * 2)
       context.fillStyle = colour
       context.fill()
       context.lineWidth = 1.25
-      context.strokeStyle = '#151329'
+      context.strokeStyle = '#0c1c30'
       context.stroke()
     }
   }
   context.restore()
+  context.font = '600 11px system-ui'
+  context.lineWidth = 3
+  context.lineJoin = 'round'
+  context.strokeStyle = '#0c1629'
+  for (const [code, marker] of labels) {
+    const dx = marker.x + 32 < width ? 7 : -7
+    context.textAlign = dx > 0 ? 'left' : 'right'
+    context.textBaseline = 'middle'
+    context.fillStyle = marker.colour
+    context.strokeText(code, marker.x + dx, marker.y)
+    context.fillText(code, marker.x + dx, marker.y)
+  }
 }
 
 export function FlightGlobe({ routes, view, resetVersion, autoRotate, onView, onRoute, onReset, descriptionId }: {

@@ -2,7 +2,7 @@ import type { FlightOption, FlightRequest } from './flight-data.ts'
 import locationData from './flight-map-locations.json' with { type: 'json' }
 
 export type Coordinates = readonly [longitude: number, latitude: number]
-type Location = { label: string; coordinates: Coordinates | null; precision: 'airport' | 'city' | 'unknown' }
+type Location = { label: string; code?: string; coordinates: Coordinates | null; precision: 'airport' | 'city' | 'unknown' }
 export type FlightMapLeg = { request: FlightRequest; options: readonly FlightOption[] }
 
 type MapRoute = {
@@ -29,7 +29,7 @@ function locate(value: string): Location {
   const code = /^(?<exact>[A-Z]{3})$|\((?<parenthesized>[A-Z]{3})\)$/i.exec(label)?.groups
   const airport = (code?.exact ?? code?.parenthesized)?.toUpperCase()
   const airportCoordinates = airport ? coordinatesAt(airports, airport) : null
-  if (airportCoordinates) return { label: airport ?? label, coordinates: airportCoordinates, precision: 'airport' }
+  if (airportCoordinates) return { label: airport ?? label, code: airport, coordinates: airportCoordinates, precision: 'airport' }
   const name = label.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z\d]+/g, ' ').trim()
   const cityCoordinates = coordinatesAt(cities, name)
   if (cityCoordinates) return { label, coordinates: cityCoordinates, precision: 'city' }
@@ -76,6 +76,15 @@ export function flightArc(origin: Coordinates, destination: Coordinates): Vector
   return points
 }
 
+function matchesAirport(place: Location, airport: Location) {
+  if (!place.coordinates || !airport.coordinates) return false
+  if (place.precision === 'airport') return place.code === airport.code
+  const from = cartesian(place.coordinates)
+  const to = cartesian(airport.coordinates)
+  // Roughly 65 km on the globe, allowing airports outside the city centre.
+  return Math.hypot(from[0] - to[0], from[1] - to[1], from[2] - to[2]) < .0102
+}
+
 export function collectMapRoutes(legs: readonly FlightMapLeg[]): MapRoute[] {
   const routes = new Map<string, MapRoute>()
 
@@ -112,6 +121,36 @@ export function collectMapRoutes(legs: readonly FlightMapLeg[]): MapRoute[] {
       }
     })
   })
+
+  const allRoutes = [...routes.values()]
+  const airportRoutes = allRoutes.filter(({ origin, destination }) =>
+    origin.precision === 'airport' && destination.precision === 'airport')
+
+  for (const route of allRoutes) {
+    if (route.origin.precision !== 'city' && route.destination.precision !== 'city') continue
+    const matches = airportRoutes.flatMap((candidate) => {
+      if (!Object.keys(route.faresByLeg).some((leg) => Object.hasOwn(candidate.faresByLeg, leg))) return []
+      if (matchesAirport(route.origin, candidate.origin) && matchesAirport(route.destination, candidate.destination)) {
+        return [{ candidate, reversed: false }]
+      }
+      if (matchesAirport(route.origin, candidate.destination) && matchesAirport(route.destination, candidate.origin)) {
+        return [{ candidate, reversed: true }]
+      }
+      return []
+    })
+    if (matches.length !== 1) continue
+    const [{ candidate, reversed }] = matches
+    const origin = reversed ? route.destination : route.origin
+    const destination = reversed ? route.origin : route.destination
+    if (origin.precision === 'city') candidate.origin = { ...candidate.origin, label: origin.label }
+    if (destination.precision === 'city') candidate.destination = { ...candidate.destination, label: destination.label }
+    for (const [leg, fares] of Object.entries(route.faresByLeg)) {
+      const index = Number(leg)
+      candidate.faresByLeg[index] = [...new Set([...(candidate.faresByLeg[index] ?? []), ...fares])]
+    }
+    candidate.hasUnconfirmedStops ||= route.hasUnconfirmedStops
+    routes.delete(route.key)
+  }
 
   return [...routes.values()]
 }

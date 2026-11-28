@@ -35,11 +35,11 @@ const bodySchema = z.strictObject({
 type Emit = (event: FlightSearchEvent) => void
 
 const replayChecks = [
-  { id: 'fare', start: 0, quotes: [440, 780, 1120], message: 'Matching flights across the sample checkouts.' },
-  { id: 'taxes', start: 540, quotes: [1640, 1360, 1880], message: 'Separating taxes and carrier fees from the fare.' },
-  { id: 'bag', start: 850, quotes: [2150, 2410, 2670], message: 'Checking the cabin bag allowance for each fare.' },
-  { id: 'seat', start: 1190, quotes: [3210, 2920, 3740], message: 'Opening the seat maps to price a window seat.' },
-  { id: 'checked-bags', start: 1390, quotes: [3990, 3470, 4280], message: 'Adding two large suitcases to each quote.' },
+  { id: 'fare', start: 0, quotes: [2600, 2770, 2930], message: 'Matching flights across the sample checkouts.' },
+  { id: 'taxes', start: 540, quotes: [3240, 3120, 3520], message: 'Separating taxes and carrier fees from the fare.' },
+  { id: 'bag', start: 850, quotes: [3650, 3810, 4010], message: 'Checking the cabin bag allowance for each fare.' },
+  { id: 'seat', start: 1190, quotes: [4060, 4020, 4470], message: 'Opening the seat maps to price a window seat.' },
+  { id: 'checked-bags', start: 1390, quotes: [4780, 4350, 4980], message: 'Adding two large suitcases to each quote.' },
   { id: 'bike', start: 1690, quotes: [6040, 5480, 6520], message: 'Finding the bicycle rate under sports equipment.' },
   { id: 'insurance', start: 2010, quotes: [4850, 5120, 4540], message: 'Reading each checkout’s insurance offer.' },
 ]
@@ -55,7 +55,7 @@ async function replay(request: FlightRequest, emit: Emit, signal: AbortSignal) {
     emit({ type: 'agent', id, label, status: id === 'fare' ? 'working' : 'queued',
       message: id === 'fare' ? 'Opening the sample fare results.' : '' })
   }
-  await delay(420, undefined, { signal })
+  await delay(780, undefined, { signal })
   for (const option of options) {
     const evidence = leg < 0 ? undefined : Object.fromEntries(option.expenses.map((expense) => [
       expense.id, { excerpt: `${option.airline} · ${request.origin} → ${request.destination} · ${expense.label} ${formatFlightMoney(expense.amountMinor)}` },
@@ -81,13 +81,16 @@ async function replay(request: FlightRequest, emit: Emit, signal: AbortSignal) {
   const sampleRequest = sampleFlightItinerary.requests[leg]
   const captures = sampleRequest?.departure === request.departure ? capturedDemoFares(leg) : []
   if (captures.length) {
-    emit({ type: 'agent', id: 'google', label: 'Google Flights', status: 'complete',
-      message: `${captures.length} captured fares for this date.` })
+    emit({ type: 'agent', id: 'google', label: 'Google Flights', status: 'working',
+      message: 'Reading captured fares for this date.' })
     for (const option of captures) {
+      await delay(145, undefined, { signal })
       const [expense] = option.expenses
       emit({ type: 'option', option: { ...option, expenses: [] } })
       emit({ type: 'expense', optionId: option.id, expense, agentId: 'google' })
     }
+    emit({ type: 'agent', id: 'google', label: 'Google Flights', status: 'complete',
+      message: `${captures.length} captured fares for this date.` })
   }
   await delay(420, undefined, { signal })
   emit({ type: 'complete' })

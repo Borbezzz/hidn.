@@ -4,7 +4,7 @@ import { viewOf, type GlobeView } from './flight-globe'
 import { collectMapRoutes, type FlightMapLeg } from './flight-route-map'
 import styles from './flight-route-map.module.css'
 
-const routeColours = ['#d3c2ff', '#83dcea', '#f3c899', '#a4dec8', '#f1aecf', '#aabcf9']
+const routeColours = ['#9ccaff', '#83dcea', '#f3c899', '#a4dec8', '#f1aecf', '#aabcf9']
 const motionQuery = '(prefers-reduced-motion: reduce)'
 
 function subscribeToMotion(onChange: () => void) {
@@ -43,7 +43,8 @@ export function FlightRouteMap({ legs, activeLeg, activeOptionId }: {
       : Object.hasOwn(route.faresByLeg, activeLeg),
     fareCount: route.faresByLeg[activeLeg]?.length ?? 0,
   }))
-  const drawable = display.flatMap(({ key, colour, arc, focused }) => arc ? [{ key, colour, arc, focused }] : [])
+  const drawable = display.flatMap(({ key, colour, arc, focused, origin, destination }) =>
+    arc ? [{ key, colour, arc, focused, codes: [origin.code, destination.code] as const }] : [])
   const centered = drawable.find(({ focused }) => focused) ?? drawable[0]
   const centerKey = centered?.key
   const centeredView = centered ? viewOf(centered.arc[Math.floor(centered.arc.length / 2)]) : worldView
@@ -89,10 +90,13 @@ export function FlightRouteMap({ legs, activeLeg, activeOptionId }: {
               fareCount > 0 ? `${fareCount} ${fareCount === 1 ? 'fare' : 'fares'}` : null,
               !arc ? 'Coordinates unavailable' : hasUnconfirmedStops ? 'Stops not plotted' : null,
             ].filter(Boolean).join(' · ')
+            const originCode = origin.code && origin.code !== origin.label ? ` (${origin.code})` : ''
+            const destinationCode = destination.code && destination.code !== destination.label ? ` (${destination.code})` : ''
             const label = <>
               <span className={styles.routeSwatch} data-unmapped={!arc} aria-hidden="true" />
               <span>
-                <strong>{origin.label} <span aria-hidden="true">→</span><span className={styles.srOnly}> to </span> {destination.label}</strong>
+                <strong>{origin.label}<span className={styles.srOnly}>{originCode}</span> <span aria-hidden="true">→</span>
+                  <span className={styles.srOnly}> to </span> {destination.label}<span className={styles.srOnly}>{destinationCode}</span></strong>
                 {details && <small>{details}</small>}
               </span>
             </>

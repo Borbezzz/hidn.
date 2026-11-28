@@ -1,15 +1,15 @@
 'use client'
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
-import { DepartureBoard } from './DepartureBoard'
+import { DepartureBoard, departureBoardDuration } from './DepartureBoard'
 import { FlightSlab } from './FlightSlab'
 import { maxFlightComparisonTowers } from './flight-comparison'
-import { flightChargeTone, sampleFlightItinerary, sampleFlightOptions } from './flight-data'
+import { flightChargeTone, formatFlightMoney, sampleFlightItinerary, sampleFlightOptions } from './flight-data'
 import type { FlightOption, FlightRequest } from './flight-data'
 import { flightMotionEnabled, transitionFlight } from './flight-motion'
 import { initialFlightProgress, updateFlightProgress } from './flight-search'
 import type { FlightHandoff, FlightSearchEvent, FlightSearchMode } from './flight-search'
-import { flightStackFrame, flightStackScale, layoutFlightStack } from './flight-stack'
+import { flightStackFrame, flightStackScale, flightStackTotal, layoutFlightStack } from './flight-stack'
 import styles from './flight-trace.module.css'
 import slab from './flight-slab.module.css'
 
@@ -86,7 +86,7 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
 
   useEffect(() => {
     if (!showDeparture) return
-    const timer = window.setTimeout(() => transitionFlight(() => setShowDeparture(false)), 660)
+    const timer = window.setTimeout(() => transitionFlight(() => setShowDeparture(false)), departureBoardDuration)
     return () => window.clearTimeout(timer)
   }, [showDeparture])
 
@@ -150,6 +150,7 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
     ? dateFormat.formatRange(new Date(departure), new Date(returnDate))
     : dateFormat.format(new Date(departure)))
   const findings = options.reduce((sum, option) => sum + option.expenses.length, 0)
+  const pricedOptions = options.filter(({ expenses }) => expenses.length > 0)
   const visibleOptions = options.slice(0, maxFlightComparisonTowers)
   const sampleLeg = mode === 'demo' ? sampleFlightItinerary.requests.findIndex(({ origin, destination }) =>
     origin === request.origin && destination === request.destination) : -1
@@ -180,10 +181,10 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
         </div>
       </div>
 
-      <div className={`${styles.toolbar} ${styles.actions} flight-glass-panel`}>
+      <div className={`${styles.toolbar} ${styles.actions}`}>
         <p className={styles.feedback} role={error ? 'alert' : 'status'}>
-          {error || (status === 'complete' ? `${options.length} ${options.length === 1 ? 'fare' : 'fares'} found`
-            : 'Prices appear as sources return them.')}
+          {error || (pricedOptions.length || status === 'complete'
+            ? `${pricedOptions.length} ${pricedOptions.length === 1 ? 'fare' : 'fares'} found` : 'Checking fare sources…')}
         </p>
         {status === 'error' && <button type="button" className={styles.next} onClick={() => {
           setProgress(initialFlightProgress)
@@ -197,7 +198,7 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
 
       <section aria-label="Agents and fare layers" className={styles.findings} ref={board}>
         {agents.length > 0 && (
-          <ul className={styles.nodes} aria-label="Search agents" aria-live="polite">
+          <ul className={styles.nodes} aria-label="Search agents">
             {agents.map((agent) => (
               <li className={styles.node} key={agent.id} data-agent-id={agent.id} data-state={agent.status}>
                 <div className={styles.nodeHeading}>
@@ -212,7 +213,7 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
           </ul>
         )}
         <div className={styles.findingsHeading}>
-          <p role="status">{findings ? `${findings} sourced ${findings === 1 ? 'layer' : 'layers'}` : 'Waiting for the first fare'}</p>
+          <p>Featured fare stacks</p>
           <ul className={styles.legend} aria-label="Price categories">
             <li data-tone="required">Required</li>
             <li data-tone="addon">Add-on</li>
@@ -243,7 +244,15 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
             </div>
           ))}
         </div>
-        {active && handoffs.map((handoff) => (
+        {pricedOptions.length > 0 && <ol className={styles.fares} aria-label="Fares found">
+          {pricedOptions.map((option) => (
+            <li key={option.id}>
+              <span>{option.airline}{option.sourceName && option.sourceName !== option.airline && <small>{option.sourceName}</small>}</span>
+              <strong>{formatFlightMoney(flightStackTotal(option.expenses), option.currency)}</strong>
+            </li>
+          ))}
+        </ol>}
+        {active && handoffs.filter(({ optionId }) => visibleOptions.some(({ id }) => id === optionId)).map((handoff) => (
           <AgentHandoff key={`${handoff.optionId}:${handoff.expenseId}`} boardRef={board} {...handoff} />
         ))}
       </section>
