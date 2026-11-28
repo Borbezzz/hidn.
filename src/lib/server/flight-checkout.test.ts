@@ -51,13 +51,17 @@ test('guest checkout verifies each charge, resumes the same browser to remove an
     const totalQuote = `Total £${session.selected ? 330 : 310}`
     const lines = [{ id: 'fare', label: 'Flight fare', amountMinor: 31000, quote: 'Flight fare £310', editable: false },
       ...(session.selected ? [{ id: 'insurance', label: 'Travel insurance', amountMinor: 2000, quote: 'Travel insurance £20', editable: true }] : [])]
+    const summary = [flightQuote, ...lines.map(({ quote }) => quote), totalQuote].join('\n')
     if (resource === 'changes') return Response.json({
       status: session.interactive ? 'idle' : 'completed',
       first_index: cursor++,
       new_events: [{ type: 'AgentEvent', timestamp: '2026-11-28T13:17:00Z', data: {
         kind: 'observation_event',
-        metadata: { url: link, text: [flightQuote, ...lines.map(({ quote }) => quote), totalQuote].join('\n') },
+        metadata: { url: link, text: summary },
         image: { type: 'base64', source: proof, media_type: 'image/png' },
+      }}, { type: 'AgentEvent', timestamp: '2026-11-28T13:17:01Z', data: {
+        kind: 'observation_event',
+        metadata: { url: link, text: `${summary}\nCurrency GBP` },
       }}],
     })
     return Response.json({ status: { status: 'idle' }, latest_answer: {

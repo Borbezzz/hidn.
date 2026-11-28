@@ -265,9 +265,10 @@ async function readFlightCheckout(ticket: Ticket, key: string, action: { id: Ext
 
   const capture = evidenceLoader(key, signal, merchant.name)
   const records = await Promise.all(lines.map(async (line) => {
-    const pricingPage = result.observations.findLast(({ text }) => matchText(text, line.quote)
+    const pricingPages = result.observations.filter(({ text }) => matchText(text, line.quote)
       && (line.amountMinor === 0 ? /included|free|no charge/i.test(line.quote)
         : hasObservedPrice(text, line.quote, line.amountMinor, code)))
+    const pricingPage = pricingPages.findLast(({ image }) => image) ?? pricingPages.at(-1)
     if (!pricingPage || (line.id !== 'fare' && line.id !== 'taxes' && !labels[line.id].test(line.quote))) return
     const editable = !scan && line.id !== 'fare' && line.id !== 'taxes' && line.editable
     const expense: Expense = { id: line.id, label: line.label, amountMinor: line.amountMinor,

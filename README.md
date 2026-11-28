@@ -19,7 +19,7 @@ Open [localhost:3000](http://localhost:3000). The sample itinerary runs without 
 2. Follow the search activity, select **Next leg**, then select **Compare fares** when the second search finishes.
 3. Open a fare's **Price breakdown** to inspect the layers and evidence. Remove an optional charge from the plan and use **Undo** to restore it.
 
-The London to San Francisco sample uses six recorded Google Flights fares in euros and three listed TAP add-on prices. The San Francisco to Sydney sample combines illustrated checkouts with recorded Google Flights and Skiplagged quotes. Open a price layer to see its capture, quote, or demo estimate.
+The prefilled trip starts with recorded Google Flights and Skiplagged fares. With the browser provider configured, the agent checks the cheapest listed itinerary on each leg directly with the airline. Where charges are unavailable, illustrative add-ons let you compare the prefilled options. Open a fare or price layer to see its screenshot when available. Recorded quotes include a source link.
 
 ## Search and compare flights
 
@@ -55,7 +55,7 @@ See the [server environment reference](src/lib/server/ENV.md) for provider overr
 The app uses Next.js App Router, React and TypeScript. The browser renders the trip form, route view, search activity and fare stacks. Node.js route handlers handle provider calls and use Zod to validate requests and structured browser responses. Prices use integer minor units for reconciliation.
 
 - **Flight workspace.** [`src/features/flights`](src/features/flights) parses the trip, searches each leg and consumes newline-delimited JSON events. Results and charge evidence arrive as the search runs.
-- **Search and evidence.** [`flight-search.ts`](src/lib/server/flight-search.ts) coordinates browser sources and the [Skiplagged adapter](src/lib/server/flight-provider.ts). Browser-sourced quotes are checked against the observed page text. [`flight-captures.ts`](src/lib/server/flight-captures.ts) replays recorded fares and attaches illustrative prices for the sample.
+- **Search and evidence.** [`flight-search.ts`](src/lib/server/flight-search.ts) coordinates browser sources and the [Skiplagged adapter](src/lib/server/flight-provider.ts). Browser-sourced quotes are checked against the observed page text. [`flight-captures.ts`](src/lib/server/flight-captures.ts) provides recorded fare quotes and their source evidence for the prefilled trip.
 - **Airline handoff.** [`flight-checkout.ts`](src/lib/server/flight-checkout.ts) signs expiring offer tokens for supported airlines, checks itemized summaries and verifies continuation links in a fresh browser.
 - **Checkout session service.** [`service.ts`](src/lib/server/service.ts) powers the separate checkout session API. The [H checkout adapter](src/lib/agent/README.md) and a deterministic replay adapter both follow the observe, apply, verify contract. After a removal is approved, [`reconcile.ts`](src/lib/server/reconcile.ts) checks that the fresh read is for the same cart and currency, that the approved lines are gone, and that the total matches the projection before reporting verified savings.
 

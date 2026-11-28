@@ -5,7 +5,7 @@ import type { FlightSearchEvent } from '../../features/flights/flight-search.ts'
 import { hasObservedPrice, hasOfferTimes, searchLiveFlights } from './flight-search.ts'
 import { flightDateSamples, flightSources, isFlightSourcePage } from './flight-sources.ts'
 import { sampleFlightOptions } from '../../features/flights/flight-data.ts'
-import { addDemoLayers, capturedDemoFares, recordedProviderFares } from './flight-captures.ts'
+import { capturedDemoFares, fillIllustrativeAddOns, recordedProviderFares } from './flight-captures.ts'
 
 test('a separate charge must match the GBP amount and exact source text', () => {
   assert.equal(hasObservedPrice('TAP Air Portugal · Cabin bag £28.50', 'Cabin bag £28.50', 2850), true)
@@ -47,7 +47,7 @@ test('selects local sites by departure and samples the requested dates together'
   assert.equal(isFlightSourcePage(source, 'https://kayak.com.example.org/flights'), false)
 })
 
-test('London demo fares match the supplied one-way capture and TAP add-on amounts', () => {
+test('London demo fares match the supplied one-way capture without unconfirmed add-ons', () => {
   const fares = capturedDemoFares(0)
   assert.deepEqual(fares.map(({ airline, origin, departureTime, expenses }) => [airline, origin, departureTime, expenses[0].amountMinor]), [
     ['Tap Air Portugal', 'LHR', '06:00', 37_000], ['United', 'LHR', '10:05', 48_200],
@@ -63,14 +63,7 @@ test('London demo fares match the supplied one-way capture and TAP add-on amount
     assert.equal(fare.evidence?.fare.imageUrl, '/flight-evidence/google/london-feb-8.png')
     assert.equal(new URL(fare.sourceUrl!).searchParams.get('curr'), 'EUR')
   }
-  const [tap, ...otherFares] = fares
-  assert.ok(otherFares.every(({ expenses }) => expenses.length === 1))
-  assert.deepEqual(tap.expenses.slice(1).map(({ id, amountMinor, removable }) => [id, amountMinor, removable]), [
-    ['seat', 1_600, true], ['checked-bags', 5_175, true], ['insurance', 4_757, true],
-  ])
-  assert.equal(tap.evidence?.seat.estimated, true)
-  assert.equal(tap.evidence?.['checked-bags'].estimated, true)
-  assert.equal(tap.evidence?.insurance.imageUrl, '/flight-evidence/tap-insurance.png')
+  assert.ok(fares.every(({ expenses }) => expenses.length === 1))
 })
 
 test('Sydney captures retain required-only prices and screenshot provenance', () => {
@@ -86,15 +79,34 @@ test('Sydney captures retain required-only prices and screenshot provenance', ()
   }
 })
 
-test('recorded Sydney quotes keep their covered fare and get all five illustrated add-ons', () => {
-  for (const quote of [...capturedDemoFares(1), ...recordedProviderFares(1, '2027-02-15')]) {
-    const fare = addDemoLayers(quote, sampleFlightOptions[1][0])
-    assert.deepEqual(fare.expenses.filter(({ removable }) => !removable), quote.expenses)
-    assert.deepEqual(fare.evidence?.fare, quote.evidence?.fare)
-    const addOns = fare.expenses.filter(({ removable }) => removable)
-    assert.deepEqual(addOns.map(({ id }) => id), ['bag', 'seat', 'checked-bags', 'bike', 'insurance'])
-    assert.ok(addOns.every(({ id }) => fare.evidence?.[id]?.estimated && !fare.evidence[id].sourceUrl && !fare.evidence[id].imageUrl))
+test('provider quotes retain their fares without fabricated charges or screenshots', () => {
+  const quotes = recordedProviderFares(1, '2027-02-15')
+  assert.ok(quotes.length > 0)
+  for (const fare of quotes) {
+    assert.deepEqual(fare.expenses.map(({ id, removable }) => [id, removable]), [['fare', false]])
+    assert.ok(fare.evidence?.fare.sourceUrl)
+    assert.equal(fare.evidence?.fare.imageUrl, undefined)
   }
+})
+
+test('fills only undocumented add-ons and keeps verified screenshots attached to their original charges', () => {
+  const fare = capturedDemoFares(0)[0]
+  const example = sampleFlightOptions[0][0]
+  const insurance = example.expenses.find(({ id }) => id === 'insurance')!
+  const observed = {
+    ...fare,
+    expenses: [...fare.expenses, { ...insurance, amountMinor: 4_757 }],
+    evidence: { ...fare.evidence, insurance: { excerpt: 'Travel insurance €47.57', imageUrl: '/flight-evidence/tap-insurance.png' } },
+    checkoutPricing: { status: 'partial' as const, note: 'Insurance confirmed.' },
+  }
+  const filled = fillIllustrativeAddOns(observed, example)
+  assert.deepEqual(filled.expenses.slice(0, 2), observed.expenses)
+  assert.equal(filled.evidence?.insurance, observed.evidence.insurance)
+  const fallbacks = filled.expenses.slice(2)
+  assert.deepEqual(fallbacks.map(({ id }) => id), ['bag', 'seat', 'checked-bags', 'bike'])
+  assert.ok(fallbacks.every(({ id }) => filled.evidence?.[id]?.illustrative && !filled.evidence[id].imageUrl && !filled.evidence[id].sourceUrl))
+  const verified = { ...observed, checkoutPricing: { status: 'verified' as const, note: 'Confirmed.' } }
+  assert.equal(fillIllustrativeAddOns(verified, example), verified)
 })
 
 test('a linked trip reads the exact page and verifies its displayed currency without searching other sites', async (context) => {

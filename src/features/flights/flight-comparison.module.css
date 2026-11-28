@@ -28,7 +28,7 @@
   gap: 0.75rem;
 }
 
-.mode, .routeDetails {
+.routeDetails {
   color: var(--fare-muted);
   font-size: 0.9rem;
 }

@@ -17,7 +17,10 @@ export function flightTotal(expenses: readonly Expense[], removed: readonly stri
   return expenses.reduce((total, expense) => removed.includes(expense.id) ? total : total + expense.amountMinor, 0)
 }
 
-export function liveFlightPriceLabel(option: FlightOption) {
+export function liveFlightPriceLabel(option: FlightOption, removed: readonly string[] = []) {
+  if (option.expenses.some(({ id }) => option.evidence?.[id]?.illustrative && !removed.includes(id))) {
+    return 'Includes illustrative add-ons'
+  }
   if (option.checkoutPricing?.status === 'verified') return 'Airline-verified total'
   if (option.checkoutPricing?.status === 'partial') return 'Partial airline total'
   if (option.checkoutPrepared) return 'Airline checkout'

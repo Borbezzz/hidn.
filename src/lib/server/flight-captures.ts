@@ -28,15 +28,6 @@ const sydney: Capture[] = [
   [10, 'Alaska, American, Qantas', '18:24', '09:00 +2', '19h 36m', 766, 1, 171],
 ]
 
-const tapExtras = [
-  { id: 'seat', label: 'Seat selection (from)', amountMinor: 1_600, image: 'tap-seat.png', estimated: true,
-    annotation: 'Starting price shown in the seat map. This itinerary has two flight segments, with a seat choice on each.' },
-  { id: 'checked-bags', label: 'Checked baggage offer', amountMinor: 5_175, image: 'tap-seat.png', estimated: true,
-    annotation: 'Promotional baggage price shown by TAP. The capture does not show a price for two suitcases.' },
-  { id: 'insurance', label: 'Comprehensive travel insurance', amountMinor: 4_757, image: 'tap-insurance.png', estimated: false,
-    annotation: 'TAP listed this comprehensive policy at €47.57 per passenger.' },
-] as const
-
 export function capturedDemoFares(leg: number): FlightOption[] {
   if (leg !== 0 && leg !== 1) return []
   const first = leg === 0
@@ -46,7 +37,7 @@ export function capturedDemoFares(leg: number): FlightOption[] {
   return (first ? london : sydney).map(([row, airline, departureTime, arrivalTime, duration, price, stops, layoverMinutes, origin = defaultOrigin]) => {
     const amountMinor = price * 100
     const sourceUrl = datedGoogleFlightsUrl(origin, destination, departureDate, currency)
-    const fare: FlightOption = {
+    return {
       id: `capture-${row}`, airline, departureTime, arrivalTime, duration, origin, destination, departureDate, stops, layoverMinutes, currency,
       sourceName: 'Google Flights', sourceAgentId: 'google', sourceUrl, capturedFare: true, agentNote: annotation,
       expenses: [{ id: 'fare', label: 'Displayed fare', kind: 'item', amountMinor, removable: false, evidenceIds: ['fare'] }],
@@ -55,17 +46,6 @@ export function capturedDemoFares(leg: number): FlightOption[] {
         excerpt: `${airline} · ${origin} → ${destination} · ${departureTime} – ${arrivalTime} · ${formatFlightMoney(amountMinor, currency)}`,
         imageUrl: first ? '/flight-evidence/google/london-feb-8.png' : `/flight-evidence/google/sydney-${row}.webp`,
       } },
-    }
-    if (!first || row !== 0) return fare
-    return {
-      ...fare,
-      expenses: [...fare.expenses, ...tapExtras.map(({ id, label, amountMinor }) => ({
-        id, label, amountMinor, kind: 'add_on' as const, removable: true, evidenceIds: [id],
-      }))],
-      evidence: { ...fare.evidence, ...Object.fromEntries(tapExtras.map(({ id, label, amountMinor, image, annotation, estimated }) => [id, {
-        sourceName: 'TAP Air Portugal', imageUrl: `/flight-evidence/${image}`, estimated, annotation,
-        excerpt: `${label} · ${formatFlightMoney(amountMinor, currency)}`,
-      }])) },
     }
   })
 }
@@ -86,18 +66,18 @@ export function recordedProviderFares(leg: number, departureDate: string): Fligh
   }))
 }
 
-
-export function addDemoLayers(recorded: FlightOption, sample: FlightOption): FlightOption {
-  const addOns = sample.expenses.filter(({ removable }) => removable)
+export function fillIllustrativeAddOns(fare: FlightOption, example: FlightOption): FlightOption {
+  if (fare.checkoutPricing?.status === 'verified') return fare
+  const charges = example.expenses.filter(({ id, removable }) => removable && !fare.expenses.some((expense) => expense.id === id))
+  if (!charges.length) return fare
   return {
-    ...recorded,
-    expenses: [...recorded.expenses, ...addOns],
+    ...fare,
+    expenses: [...fare.expenses, ...charges],
     evidence: {
-      ...recorded.evidence,
-      ...Object.fromEntries(addOns.map(({ id, label, amountMinor }) => [id, {
-        estimated: true,
-        excerpt: `${label} · ${formatFlightMoney(amountMinor, recorded.currency)}`,
-        annotation: 'Illustrative price used in the demo.',
+      ...fare.evidence,
+      ...Object.fromEntries(charges.map(({ id }) => [id, {
+        illustrative: true,
+        excerpt: 'For comparison only.',
       }])),
     },
   }

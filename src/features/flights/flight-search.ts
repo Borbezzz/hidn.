@@ -63,10 +63,11 @@ export function updateFlightProgress(
       }
     }
     case 'shortlist': {
-      const incoming = event.options.flatMap(({ id: optionId, sourceAgentId: agentId, expenses }) => {
+      const incoming = event.options.flatMap(({ id: optionId, sourceAgentId: agentId, expenses, evidence }) => {
         if (!agentId) return []
         const existing = previous.options.find(({ id }) => id === optionId)
-        return expenses.filter((expense) => !existing?.expenses.some(({ id }) => id === expense.id))
+        return expenses.filter(({ id }) => !evidence?.[id]?.illustrative
+          && (!existing?.expenses.some((expense) => expense.id === id) || existing.evidence?.[id]?.illustrative))
           .map(({ id: expenseId }) => ({ agentId, optionId, expenseId }))
       })
       const kept = previous.handoffs.filter(({ optionId, expenseId }) => event.options.some((option) => option.id === optionId

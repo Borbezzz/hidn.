@@ -11,7 +11,6 @@ import { FlightSlab } from './FlightSlab'
 import type { FlightMapLeg } from './flight-route-map'
 import { flightLayerKey, flightTotal, liveFlightPriceLabel, maxFlightComparisonTowers, rankFlightOptions, toggleComparedFare } from './flight-comparison'
 import { flightChargeTone, formatFlightMoney, type FlightCheckoutUpdate, type FlightOption, type FlightRequest } from './flight-data'
-import type { FlightSearchMode } from './flight-search'
 import { transitionFlight } from './flight-motion'
 import { flightStackFrame, flightStackScale, layoutFlightStack } from './flight-stack'
 import styles from './flight-comparison.module.css'
@@ -30,7 +29,7 @@ const flightColors = {
   addon: visualTokens['flight-addon-face'],
   extra: visualTokens['flight-extra-face'],
 }
-type Layer = { optionId: string; expenseId: string }
+type Layer = { optionId: string; expenseId: string; showScreenshot: boolean }
 
 const narrowComparison = '(max-width: 66rem)'
 function subscribeToWidth(onChange: () => void) {
@@ -151,16 +150,13 @@ function Breakdown({ fare, selectedId, removeIds, onSelect, onClose }: {
           ),
         }} />
       {settledView === 'treemap' && <p>Tile area shows each positive charge’s share of the total.</p>}
-      {fare.expenses.some(({ id }) => !removeIds.includes(id) && fare.evidence?.[id]?.estimated)
-        && <p>Add-on prices are demo estimates.</p>}
     </section>
   )
 }
 
-export function FlightComparison({ request, options: quotes, mode, mapLegs, legIndex, active = true, onBack }: {
+export function FlightComparison({ request, options: quotes, mapLegs, legIndex, active = true, onBack }: {
   request: FlightRequest
   options: readonly FlightOption[]
-  mode: FlightSearchMode
   mapLegs: readonly FlightMapLeg[]
   legIndex: number
   active?: boolean
@@ -186,20 +182,18 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
     if (active) heading.current?.focus({ preventScroll: true })
   }, [active])
 
-  const demo = mode === 'demo'
   const options = quotes.map((quote): FlightOption => {
     const prepared = checkouts[quote.id]
     return prepared ? { ...quote, expenses: prepared.expenses, evidence: prepared.evidence,
       currency: prepared.currency, sourceName: prepared.evidence.fare?.sourceName ?? quote.sourceName,
       checkoutPrepared: true, capturedFare: false,
-      checkoutPricing: !demo && prepared.missing?.length ? { status: 'partial', note: prepared.note } : undefined } : quote
+      checkoutPricing: prepared.missing?.length ? { status: 'partial', note: prepared.note } : undefined } : quote
   })
   const fare = options.find(({ id }) => id === selected?.optionId)
   const detail = options.find(({ id }) => id === breakdown)
   const activeExpense = fare?.expenses.find(({ id }) => id === selected?.expenseId)
   const activeRemoved = Boolean(fare && activeExpense && drafts[fare.id]?.includes(activeExpense.id))
   const activeKey = activeExpense ? flightLayerKey(activeExpense) : null
-  const sourceLabel = demo ? 'Sample fares' : 'Live search'
   const ranked = rankFlightOptions(options, drafts)
   const prices = rankFlightOptions(quotes).filter(({ option }) => comparedIds.includes(option.id))
     .map(({ option: quote }) => {
@@ -208,10 +202,8 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
     })
   const frame = flightStackFrame(Math.max(0, ...options.map(({ expenses }) => expenses.length)))
   const canCompare = prices.length > 1 && new Set(prices.map(({ option }) => option.currency ?? 'GBP')).size === 1
-    && prices.every(({ option }) => demo
-      ? Boolean(option.capturedFare) === Boolean(prices[0].option.capturedFare)
-        && Boolean(option.checkoutPrepared) === Boolean(prices[0].option.checkoutPrepared)
-      : option.checkoutPricing?.status !== 'partial' && liveFlightPriceLabel(option) === liveFlightPriceLabel(prices[0].option))
+    && prices.every(({ option }) => option.checkoutPricing?.status !== 'partial'
+      && liveFlightPriceLabel(option, drafts[option.id]) === liveFlightPriceLabel(prices[0].option, drafts[prices[0].option.id]))
   const lowestTotal = Math.min(...prices.map(({ total }) => total))
   const currencies = new Set(ranked.map(({ option }) => option.currency ?? 'GBP'))
   const origin = request.origin || options[0]?.origin
@@ -219,14 +211,19 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
   const departure = request.departure || options[0]?.departureDate
   const returnDate = request.returnDate || (request.flightUrl ? options[0]?.returnDate : undefined)
 
-  function selectLayer(optionId: string, expenseId: string) {
+  function selectLayer(optionId: string, expenseId: string, showScreenshot = false) {
     setExpandedId(optionId)
-    setSelected({ optionId, expenseId })
+    setSelected({ optionId, expenseId, showScreenshot })
   }
 
-  function toggleStack(optionId: string) {
-    setExpandedId((current) => current === optionId ? null : optionId)
-    setSelected(null)
+  function toggleStack(option: FlightOption) {
+    if (expandedId === option.id) {
+      setExpandedId(null)
+      setSelected(null)
+      return
+    }
+    const baseFare = option.expenses.find(({ id }) => id === 'fare') ?? option.expenses[0]
+    if (baseFare) selectLayer(option.id, baseFare.id, true)
   }
 
   function checkFare(optionId: string) {
@@ -335,7 +332,7 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
 
   const inspection = fare && activeExpense && (
     <div className={styles.inspection}>
-      <FlightEvidence fare={fare} expense={activeExpense} mode={mode}>
+      <FlightEvidence fare={fare} expense={activeExpense} screenshotRequest={selected?.showScreenshot ? selected : undefined}>
         <div className={styles.inspectionActions}>
           {!detail && activeExpense.removable && activeExpense.amountMinor > 0 && !activeRemoved && (
             <button type="button" className={styles.removeButton}
@@ -360,7 +357,6 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
       <header className={styles.heading}>
         <div className={styles.topline}>
           <button type="button" className={styles.back} onClick={onBack}>← <span>Back to activity</span></button>
-          <span className={styles.mode}>{sourceLabel}</span>
         </div>
         <div className={styles.routeHero} data-map={!detail}>
           <div>
@@ -399,7 +395,6 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
                 <ul className={styles.fareList}>
                   {ranked.map(({ option, total }) => {
                     const checked = comparedIds.includes(option.id)
-                    const hasEstimates = option.expenses.some(({ id }) => option.evidence?.[id]?.estimated && !drafts[option.id]?.includes(id))
                     return (
                       <li key={option.id} data-route-fare={option.id}>
                         <label className={styles.fareChoice}>
@@ -407,10 +402,8 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
                             disabled={!checked && comparedIds.length >= maxFlightComparisonTowers}
                             aria-describedby={`${headingId}-choices`} />
                           <strong>{option.airline}</strong>
-                          <span className={styles.listPrice}>{hasEstimates && '≈'}{formatFlightMoney(total, option.currency)}</span>
-                          <small>{!demo ? `${liveFlightPriceLabel(option)} · ` : option.checkoutPrepared ? 'Airline checkout · '
-                            : option.capturedFare && option.sourceName ? `${option.sourceName} ${option.evidence?.fare?.imageUrl ? 'capture' : 'quote'} · ` : ''}
-                            {option.departureTime} – {option.arrivalTime}</small>
+                          <span className={styles.listPrice}>{formatFlightMoney(total, option.currency)}</span>
+                          <small>{liveFlightPriceLabel(option, drafts[option.id])} · {option.departureTime} – {option.arrivalTime}</small>
                         </label>
                       </li>
                     )
@@ -424,7 +417,7 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
           {detail ? (
             <Breakdown key={detail.id} fare={detail} removeIds={drafts[detail.id] ?? noRemovals}
               selectedId={selected?.optionId === detail.id ? selected.expenseId : null}
-              onSelect={(id) => selectLayer(detail.id, id)} onClose={() => closeBreakdown(detail)} />
+              onSelect={(id) => selectLayer(detail.id, id, true)} onClose={() => closeBreakdown(detail)} />
           ) : (
             <>
               <div className={styles.boardHead}>
@@ -440,15 +433,12 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
                   style={{ '--stack-frame': `${frame}px`, '--tower-count': prices.length } as CSSProperties}>
                   {prices.map(({ option, total }) => {
                     const removed = drafts[option.id] ?? noRemovals
-                    const layers = option.expenses.filter(({ id }) => !removed.includes(id))
                     const stack = layoutFlightStack(option.expenses, flightStackScale(options, option), frame, removed)
                     const savings = (checkouts[option.id]?.originalTotal ?? flightTotal(option.expenses)) - total
                     const difference = total - lowestTotal
                     const expanded = expandedId === option.id
                     const detailsId = `${headingId}-${option.id}-details`
-                    const hasEstimates = layers.some(({ id }) => option.evidence?.[id]?.estimated)
-                    const totalLabel = !demo ? liveFlightPriceLabel(option) : option.checkoutPrepared ? 'Airline checkout'
-                      : hasEstimates ? 'Est. with add-ons' : option.capturedFare ? 'Recorded fare' : savings ? 'Projected' : null
+                    const totalLabel = liveFlightPriceLabel(option, removed)
                     const layoverPrice = request.timeValuePerHour && option.layoverMinutes
                       ? formatFlightMoney(Math.round(request.timeValuePerHour * 100 * option.layoverMinutes / 60))
                       : null
@@ -456,7 +446,7 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
                       <li key={option.id} className={styles.tower} data-expanded={expanded} data-route-fare={option.id}>
                         <header className={styles.fareHead}>
                           <h3><button type="button" className={styles.towerToggle} aria-expanded={expanded}
-                            aria-controls={detailsId} onClick={() => toggleStack(option.id)}>{option.airline}<span aria-hidden="true">›</span></button></h3>
+                            aria-controls={detailsId} onClick={() => toggleStack(option)}>{option.airline}<span aria-hidden="true">›</span></button></h3>
                           {option.departureDate && <p>{tripDay(option.departureDate)}
                             {option.returnDate && ` – ${tripDay(option.returnDate)}`}</p>}
                           <p>{option.departureTime} – {option.arrivalTime} · {option.duration}</p>
@@ -467,7 +457,7 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
                             {totalLabel}
                             {totalLabel && canCompare && ' · '}
                             {canCompare && (difference ? `+${formatFlightMoney(difference, option.currency)} vs lowest`
-                              : <strong>Lowest fare shown</strong>)}
+                              : <strong>Lowest total shown</strong>)}
                           </p>
                         </header>
                         <div className={`${slab.plot} ${styles.stack}`} aria-label={`${option.airline} price layers`}>
@@ -483,7 +473,7 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
                                 aria-label={`${option.airline}, ${expense.label}, ${formatFlightMoney(expense.amountMinor, option.currency)}, ${label}`}
                                 aria-pressed={isSelected}
                                 style={{ bottom: layer.bottom, '--level': index } as CSSProperties}
-                                onClick={() => { if (!isSelected) selectLayer(option.id, expense.id) }}
+                                onClick={() => selectLayer(option.id, expense.id, true)}
                               >
                                 <FlightSlab layer={layer} currency={option.currency} />
                               </button>
@@ -492,7 +482,7 @@ export function FlightComparison({ request, options: quotes, mode, mapLegs, legI
                         </div>
                         <div className={styles.fareFoot} id={detailsId}>
                           {expanded && <div className={styles.stackDetails}>
-                            {(!demo || option.capturedFare) && option.sourceName && <p>{option.sourceName}</p>}
+                            {option.sourceName && <p>{option.sourceName}</p>}
                             {option.checkoutPricing && option.checkoutPricing.status !== 'verified' && !checkoutStatus[option.id]
                               && <p>{option.checkoutPricing.note}</p>}
                             {option.stops !== undefined && <p>{option.stops === 0 ? 'Direct' : `Up to ${option.stops} ${option.stops === 1 ? 'stop' : 'stops'} each way`}</p>}

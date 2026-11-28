@@ -121,7 +121,7 @@ export function FlightWorkspace() {
                 {journey.results.map((options, index) => (
                   <div key={index} hidden={index !== activeLeg}>
                     {options.length ? (
-                      <FlightComparison request={journey.itinerary.requests[index]} mode={journey.mode} options={options}
+                      <FlightComparison request={journey.itinerary.requests[index]} options={options}
                         mapLegs={mapLegs} legIndex={index}
                         active={step === 'comparison' && index === activeLeg}
                         onBack={() => transitionFlight(() => setJourney({ ...journey, step: 'trace' }))} />

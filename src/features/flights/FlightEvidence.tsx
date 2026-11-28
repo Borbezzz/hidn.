@@ -1,15 +1,11 @@
 import Image from 'next/image'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Expense } from '../../lib/contracts'
 import { flightChargeTone, formatFlightMoney, type FlightOption } from './flight-data'
-import type { FlightSearchMode } from './flight-search'
 import styles from './flight-evidence.module.css'
 
 const captureWidth = 520
 const captureHeight = 352
-// The sample order summaries share a fixed row layout so the annotation scales with the capture.
-const firstChargeTop = 138
-const chargeHeight = 36
 const capturedAtFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/London' })
 
 function publicUrl(value?: string) {
@@ -32,47 +28,43 @@ function evidenceFor(fare: FlightOption, expense: Expense) {
   return fare.evidence?.[expense.id] ?? expense.evidenceIds.map((id) => fare.evidence?.[id]).find(Boolean)
 }
 
-function captureFor(fare: FlightOption, expense: Expense, demo: boolean) {
-  const evidence = evidenceFor(fare, expense)
-  return demo && !evidence ? `/flight-evidence/${fare.id}.webp` : imageSource(evidence?.imageUrl)
-}
-
-export function FlightEvidence({ fare, expense, mode, children }: {
+export function FlightEvidence({ fare, expense, screenshotRequest, children }: {
   fare: FlightOption
   expense: Expense
-  mode: FlightSearchMode
+  screenshotRequest?: object
   children: ReactNode
 }) {
   const [failedImage, setFailedImage] = useState<string>()
   const viewer = useRef<HTMLDialogElement>(null)
-  const demo = mode === 'demo' && !fare.capturedFare && !fare.checkoutPrepared
-  const row = fare.expenses.findIndex(({ id }) => id === expense.id)
   const evidence = evidenceFor(fare, expense)
-  const estimated = Boolean(evidence?.estimated)
-  const source = fare.checkoutPrepared || estimated ? undefined : publicUrl(evidence?.sourceUrl ?? (expense.removable ? undefined : fare.sourceUrl))
+  const airlineCheckout = fare.checkoutPrepared || fare.checkoutPricing?.status === 'partial' || fare.checkoutPricing?.status === 'verified'
+  const source = airlineCheckout || evidence?.illustrative ? undefined : publicUrl(evidence?.sourceUrl ?? (expense.removable ? undefined : fare.sourceUrl))
   const sourceName = evidence?.sourceName ?? fare.sourceName ?? fare.airline
-  const capture = captureFor(fare, expense, demo)
+  const capture = evidence?.illustrative ? undefined : imageSource(evidence?.imageUrl)
   const image = capture !== failedImage ? capture : undefined
+
+  useEffect(() => {
+    if (screenshotRequest && image && viewer.current && !viewer.current.open) viewer.current.showModal()
+  }, [image, screenshotRequest])
+
   const capturedAt = evidence?.capturedAt ? new Date(evidence.capturedAt) : null
   const amount = formatFlightMoney(expense.amountMinor, fare.currency)
   const tone = flightChargeTone(expense)
   const category = tone === 'required' ? 'Required' : tone === 'addon' ? 'Add-on' : 'Extra'
-  const excerpt = demo ? null : evidence?.excerpt ?? (!evidence ? 'No separate capture was available for this charge.' : null)
-  const summary = demo ? fare.expenses.map(({ label, amountMinor }) => `${label} ${formatFlightMoney(amountMinor, fare.currency)}`).join(', ') : null
-  const description = demo ? `${fare.airline} sample order summary. ${summary}.` : `${sourceName} fare capture for ${fare.airline}`
+  const description = `${sourceName} screenshot for ${fare.airline}: ${expense.label}`
 
   return (
     <section className={styles.evidence} aria-label="Fare evidence" aria-live="polite">
       <div className={styles.heading}>
-        <span>{estimated && !image ? 'Demo estimate' : <>{sourceName} · {demo ? 'Sample checkout' : image
-          ? (fare.capturedFare && !expense.removable ? 'Captured fare' : 'Source capture') : fare.capturedFare ? 'Recorded quote' : 'Fare evidence'}</>}</span>
+        <span>{evidence?.illustrative ? 'Illustrative price' : <>{sourceName} · {image
+          ? 'Source screenshot' : fare.capturedFare && !airlineCheckout ? 'Recorded quote' : 'Fare evidence'}</>}</span>
         <h2>{expense.label}</h2>
         <p>{amount}<span data-tone={tone}>{category}</span></p>
       </div>
       {children}
       <figure className={styles.figure}>
         {image && (
-          <button type="button" className={styles.frame} data-demo={demo} aria-label={`Enlarge ${sourceName} screenshot`}
+          <button type="button" className={styles.frame} aria-label={`Enlarge ${sourceName} screenshot`}
             onClick={() => viewer.current?.showModal()}>
             <Image
               className={styles.capture}
@@ -82,33 +74,18 @@ export function FlightEvidence({ fare, expense, mode, children }: {
               height={captureHeight}
               unoptimized
               referrerPolicy="no-referrer"
-              onError={() => setFailedImage(image)}
+              onError={() => {
+                viewer.current?.close()
+                setFailedImage(image)
+              }}
             />
-            {demo && row >= 0 && (
-              <span
-                className={styles.highlight}
-                style={{
-                  insetBlockStart: `${(firstChargeTop + row * chargeHeight) / captureHeight * 100}%`,
-                  blockSize: `${chargeHeight / captureHeight * 100}%`,
-                }}
-                aria-hidden="true"
-              />
-            )}
           </button>
         )}
-        {(demo || estimated) && !image && (
-          <dl className={styles.sampleReceipt} aria-label={estimated ? 'Demo estimate summary' : 'Sample order summary'}>
-            {fare.expenses.map(({ id, label, amountMinor }) => (
-              <div key={id} data-selected={id === expense.id}>
-                <dt>{label}{estimated && id !== 'fare' && ' (est.)'}</dt><dd>{formatFlightMoney(amountMinor, fare.currency)}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        {(excerpt || evidence?.annotation) && <figcaption className={styles.caption}>
-          {excerpt && <p>{excerpt}</p>}
+        <figcaption className={styles.caption}>
+          {!image && !evidence?.illustrative && <p>Screenshot unavailable for this charge.</p>}
+          {evidence?.excerpt && <p>{evidence.excerpt}</p>}
           {evidence?.annotation && <p>{evidence.annotation}</p>}
-        </figcaption>}
+        </figcaption>
       </figure>
       {capturedAt && !Number.isNaN(capturedAt.getTime()) && (
         <time className={styles.captureTime} dateTime={capturedAt.toISOString()}>Read {capturedAtFormat.format(capturedAt)} London time</time>
