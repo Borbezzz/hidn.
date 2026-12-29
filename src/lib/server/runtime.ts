@@ -9,7 +9,6 @@ import { positiveNumber } from './config.ts'
 import { database } from './database.ts'
 import { createApi } from './http.ts'
 import { createPostgresStore } from './postgres-store.ts'
-import { createReplayAgent } from './replay-agent.ts'
 import { createSessionService } from './service.ts'
 import { createMemoryStore } from './store.ts'
 
@@ -80,10 +79,6 @@ async function checkSandboxBaseline(sandbox: URL, cartKey: string, baselineRef: 
 function build() {
   const production = process.env.NODE_ENV === 'production'
   const secret = process.env.SESSION_SIGNING_SECRET || (production ? '' : randomBytes(32).toString('hex'))
-  const replay = createReplayAgent({
-    scenario: process.env.REPLAY_SCENARIO === 'mismatch' ? 'mismatch' : 'match',
-    delayMs: positiveNumber(process.env.REPLAY_DELAY_MS, 1500),
-  })
   const sandbox = sandboxUrl()
   const browser = sandbox && isHConfigured() ? createHCheckoutAgent({
     sandboxUrl: sandbox.href,
@@ -108,7 +103,7 @@ function build() {
   const service = createSessionService({
     // shortcut: local sessions live in one process until DATABASE_URL is configured.
     store: db ? createPostgresStore((query, params) => db.query(query, params)) : createMemoryStore(),
-    agentFor: (source) => source === 'replay' ? replay : agent,
+    agentFor: (source) => source === 'sandbox' ? agent : null,
     supportedUrl: (url) => sandbox && new URL(url).href === sandbox.href ? 'sandbox' : false,
     hints: createMerchantHints({
       memory: merchantMemory(),

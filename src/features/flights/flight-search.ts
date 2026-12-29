@@ -1,8 +1,6 @@
 import type { Expense } from '../../lib/contracts'
 import type { FlightOption } from './flight-data'
 
-export type FlightSearchMode = 'live' | 'demo'
-
 export type FlightAgentStatus = {
   type: 'agent'
   id: string
@@ -63,11 +61,10 @@ export function updateFlightProgress(
       }
     }
     case 'shortlist': {
-      const incoming = event.options.flatMap(({ id: optionId, sourceAgentId: agentId, expenses, evidence }) => {
+      const incoming = event.options.flatMap(({ id: optionId, sourceAgentId: agentId, expenses }) => {
         if (!agentId) return []
         const existing = previous.options.find(({ id }) => id === optionId)
-        return expenses.filter(({ id }) => !evidence?.[id]?.illustrative
-          && (!existing?.expenses.some((expense) => expense.id === id) || existing.evidence?.[id]?.illustrative))
+        return expenses.filter(({ id }) => !existing?.expenses.some((expense) => expense.id === id))
           .map(({ id: expenseId }) => ({ agentId, optionId, expenseId }))
       })
       const kept = previous.handoffs.filter(({ optionId, expenseId }) => event.options.some((option) => option.id === optionId

@@ -74,10 +74,7 @@ export const applyRequestSchema = z.strictObject({
   operationId: idSchema,
 })
 
-export const createSessionRequestSchema = z.union([
-  z.strictObject({ checkoutUrl: z.url({ protocol: /^https$/ }) }),
-  z.strictObject({ demo: z.enum(['sandbox', 'replay']) }),
-])
+export const createSessionRequestSchema = z.strictObject({ checkoutUrl: z.url({ protocol: /^https$/ }) })
 
 const sessionErrorSchema = z.strictObject({
   code: z.string().min(1),

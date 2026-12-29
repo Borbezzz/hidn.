@@ -8,7 +8,7 @@ import { flightChargeTone, formatFlightMoney } from './flight-data'
 import type { FlightOption, FlightRequest } from './flight-data'
 import { flightMotionEnabled, transitionFlight } from './flight-motion'
 import { initialFlightProgress, updateFlightProgress } from './flight-search'
-import type { FlightHandoff, FlightSearchEvent, FlightSearchMode } from './flight-search'
+import type { FlightHandoff, FlightSearchEvent } from './flight-search'
 import { flightStackFrame, flightStackScale, flightStackTotal, layoutFlightStack } from './flight-stack'
 import styles from './flight-trace.module.css'
 import slab from './flight-slab.module.css'
@@ -62,7 +62,6 @@ function AgentHandoff({ boardRef, agentId, optionId, expenseId }: FlightHandoff 
 
 type FlightTraceProps = {
   request: FlightRequest
-  mode: FlightSearchMode
   active: boolean
   legLabel?: string
   nextLabel: string
@@ -71,7 +70,7 @@ type FlightTraceProps = {
   onBack: () => void
 }
 
-export function FlightTrace({ request, mode, active, legLabel, nextLabel, canContinueWithoutFares, onComplete, onBack }: FlightTraceProps) {
+export function FlightTrace({ request, active, legLabel, nextLabel, canContinueWithoutFares, onComplete, onBack }: FlightTraceProps) {
   const [progress, setProgress] = useState(initialFlightProgress)
   const [attempt, setAttempt] = useState(0)
   const [showDeparture, setShowDeparture] = useState(flightMotionEnabled)
@@ -81,8 +80,8 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
   const id = useId()
 
   useEffect(() => {
-    if (active && !showDeparture) heading.current?.focus({ preventScroll: true })
-  }, [active, showDeparture])
+    if (active && (!showDeparture || status !== 'searching')) heading.current?.focus({ preventScroll: true })
+  }, [active, showDeparture, status])
 
   useEffect(() => {
     if (!showDeparture) return
@@ -101,7 +100,7 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
       const response = await fetch('/api/flights', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ request, mode }),
+        body: JSON.stringify({ request }),
         signal: controller.signal,
       })
       if (!response.ok) {
@@ -135,11 +134,20 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
       }
     }
 
-    void search().catch((err: unknown) => record({
-      type: 'error', message: err instanceof Error ? err.message : 'Couldn’t finish the flight search.',
-    }))
-    return () => controller.abort()
-  }, [request, mode, attempt])
+    // Skip a discarded mount (including Strict Mode's first pass) before opening paid browser sessions.
+    const start = window.setTimeout(() => {
+      void search().catch((err: unknown) => {
+        const message = err instanceof TypeError ? 'Couldn’t reach the flight search. Check your connection and try again.'
+          : err instanceof SyntaxError ? 'The search returned an unreadable response. Try again.'
+            : err instanceof Error ? err.message : 'Couldn’t finish the flight search.'
+        record({ type: 'error', message })
+      })
+    }, 0)
+    return () => {
+      window.clearTimeout(start)
+      controller.abort()
+    }
+  }, [request, attempt])
 
   const firstFare = options[0]
   const departure = request.departure || firstFare?.departureDate
@@ -151,14 +159,16 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
     : dateFormat.format(new Date(departure)))
   const findings = options.reduce((sum, option) => sum + option.expenses.length, 0)
   const pricedOptions = options.filter(({ expenses }) => expenses.length > 0)
-  const visibleOptions = options.slice(0, maxFlightComparisonTowers)
+  const visibleOptions = pricedOptions.slice(0, maxFlightComparisonTowers)
+  const itemised = visibleOptions.some((option) => option.expenses.length > 1)
+  const multipleSources = new Set(pricedOptions.map((option) => option.sourceName)).size > 1
   const frame = flightStackFrame(Math.max(0, ...visibleOptions.map(({ expenses }) => expenses.length)))
   const criteria = request.flightUrl ? [legLabel, dates] : [legLabel, request.trip === 'return' ? 'Return' : 'One way', dates,
     request.flexDays ? `±${request.flexDays} days` : null, request.fareClass, request.departurePeriod,
     `${request.travellers} ${request.travellers === 1 ? 'traveller' : 'travellers'}`]
-  const title = status === 'complete' ? 'Your fares are ready' : status === 'error' ? 'Search paused' : 'Finding your fares'
+  const title = status === 'complete' ? 'Your fares are ready' : status === 'error' ? pricedOptions.length ? 'Search interrupted' : 'No fares to show' : 'Finding your fares'
 
-  if (showDeparture) {
+  if (showDeparture && status === 'searching') {
     return <DepartureBoard origin={request.origin} destination={request.destination} legLabel={legLabel} />
   }
 
@@ -187,7 +197,7 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
           setAttempt((value) => value + 1)
         }}>Try again</button>}
         {(status !== 'error' || findings > 0 || canContinueWithoutFares) && <button type="button" className={styles.next}
-          disabled={status === 'searching' || (!findings && !canContinueWithoutFares)} onClick={() => onComplete(options)}>
+          disabled={status === 'searching' || (!findings && !canContinueWithoutFares)} onClick={() => onComplete(pricedOptions)}>
           {nextLabel} <span aria-hidden="true">→</span>
         </button>}
       </div>
@@ -208,44 +218,47 @@ export function FlightTrace({ request, mode, active, legLabel, nextLabel, canCon
             ))}
           </ul>
         )}
-        <div className={styles.findingsHeading}>
-          <p>Featured fare stacks</p>
-          <ul className={styles.legend} aria-label="Price categories">
-            <li data-tone="required">Required</li>
-            <li data-tone="addon">Add-on</li>
-            <li data-tone="extra">Optional extra</li>
-          </ul>
-        </div>
-        <div className={styles.towers} style={{ '--stack-frame': `${frame}px` } as CSSProperties}>
-          {(visibleOptions.length ? visibleOptions : [null, null, null]).map((option, index) => (
-            <div className={styles.tower} key={option?.id ?? index} aria-hidden={!option || undefined}
-              data-fed={mode === 'demo' || Boolean(option?.sourceAgentId)}>
-              <ol className={slab.plot} aria-label={option ? `${option.airline} price layers` : undefined}>
-                {option && layoutFlightStack(option.expenses, flightStackScale(visibleOptions, option), frame)
-                  .layers.map((layer, level) => (
-                    <li className={`${slab.charge} ${styles.layer}`} data-tone={flightChargeTone(layer.expense)}
-                      key={layer.expense.id} style={{ bottom: layer.bottom, zIndex: level + 1 }}
-                      data-option-id={option.id} data-expense-id={layer.expense.id}>
-                      <FlightSlab layer={layer} currency={option.currency} />
-                    </li>
-                  ))}
-                {!option && <li className={`${styles.placeholder} ${slab.slab}`}>
-                  <span className={slab.glass} aria-hidden="true"><span className={slab.top} /></span>
-                </li>}
-              </ol>
-              {option && <div className={styles.towerName}>
-                <strong>{option.airline}</strong>
-                <span>{liveFlightPriceLabel(option)}</span>
-              </div>}
-            </div>
-          ))}
-        </div>
+        {(status === 'searching' || pricedOptions.length > 0) && <>
+          <div className={styles.findingsHeading}>
+            <p>{itemised ? 'Price breakdown' : 'Listed prices before extras'}</p>
+            {itemised && <ul className={styles.legend} aria-label="Price categories">
+              <li data-tone="required">Required</li>
+              <li data-tone="addon">Add-on</li>
+              <li data-tone="extra">Optional extra</li>
+            </ul>}
+          </div>
+          <div className={styles.towers} style={{ '--stack-frame': `${frame}px` } as CSSProperties}>
+            {(visibleOptions.length ? visibleOptions : [null, null, null]).map((option, index) => (
+              <div className={styles.tower} key={option?.id ?? index} aria-hidden={!option || undefined}
+                data-fed={Boolean(option?.sourceAgentId)}>
+                <ol className={slab.plot} aria-label={option ? `${option.airline} price layers` : undefined}>
+                  {option && layoutFlightStack(option.expenses, flightStackScale(visibleOptions, option), frame)
+                    .layers.map((layer, level) => (
+                      <li className={`${slab.charge} ${styles.layer}`} data-tone={flightChargeTone(layer.expense)}
+                        key={layer.expense.id} style={{ bottom: layer.bottom, zIndex: level + 1 }}
+                        data-option-id={option.id} data-expense-id={layer.expense.id}>
+                        <FlightSlab layer={layer} currency={option.currency} />
+                      </li>
+                    ))}
+                  {!option && <li className={`${styles.placeholder} ${slab.slab}`}>
+                    <span className={slab.glass} aria-hidden="true"><span className={slab.top} /></span>
+                  </li>}
+                </ol>
+                {option && <div className={styles.towerName}>
+                  <strong>{option.airline}</strong>
+                  <span>{option.departureTime} · {liveFlightPriceLabel(option)}</span>
+                </div>}
+              </div>
+            ))}
+          </div>
+        </>}
         {pricedOptions.length > 0 && <ol className={styles.fares} aria-label="Fares found">
           {pricedOptions.map((option) => (
             <li key={option.id}>
-              <span>{option.airline}<small>{option.sourceName && option.sourceName !== option.airline && `${option.sourceName} · `}
-                {option.departureTime} · {liveFlightPriceLabel(option)}</small></span>
-              <strong>{formatFlightMoney(flightStackTotal(option.expenses), option.currency)}</strong>
+              <span>{option.airline}<small>{multipleSources && option.sourceName && option.sourceName !== option.airline && `${option.sourceName} · `}
+                {option.routeLegs?.[0]?.origin} {option.departureTime} → {option.routeLegs?.[0]?.destination} {option.arrivalTime}
+                {option.separateTickets && ' · Separate tickets'}</small></span>
+              <strong>{option.startingPrice && 'From '}{formatFlightMoney(flightStackTotal(option.expenses), option.currency)}</strong>
             </li>
           ))}
         </ol>}

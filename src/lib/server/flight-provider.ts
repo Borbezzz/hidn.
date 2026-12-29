@@ -1,12 +1,16 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
-import { formatFlightMoney, type FlightOption, type FlightRequest } from '../../features/flights/flight-data.ts'
+import { flightDeparturePeriods, formatFlightMoney, type FlightOption, type FlightRequest } from '../../features/flights/flight-data.ts'
+import { requestedAirportCode } from '../../features/flights/flight-route-map.ts'
 import { matchesFlightDeparture } from '../../features/flights/flight-request.ts'
 import { parseMoneyToMinor } from '../agent/money.ts'
 
 const endpoint = 'https://mcp.skiplagged.com/mcp'
 const protocol = '2025-06-18'
 const resultLimit = 8
+// The provider sometimes returns self-transfers despite the exclusion flag.
+// Read a wider window so those entries do not crowd out standard fares.
+const scanLimit = 32
 const cabinClass = {
   Economy: 'economy', 'Premium economy': 'premium', Business: 'business', First: 'first',
 } as const
@@ -29,13 +33,23 @@ const cardSchema = itinerarySchema.extend({
     const url = new URL(value)
     return !url.username && !url.password && !url.port && url.pathname.startsWith('/flights/')
   }),
+  priceBasis: z.enum(['round_trip', 'separate_tickets', 'from']).optional(),
   returnFlight: itinerarySchema.optional(),
 })
+const conversionSchema = z.object({
+  currency: z.literal('GBP'),
+  rate: z.number().positive(),
+  rateAsOf: z.iso.datetime({ offset: true }),
+})
+const rateDate = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
 const resultSchema = z.object({
   id: z.literal(1),
   result: z.object({
     isError: z.boolean().optional(),
-    structuredContent: z.object({ flights: z.array(z.unknown()).max(12) }),
+    structuredContent: z.object({
+      flights: z.array(z.unknown()).max(scanLimit),
+      pricing: conversionSchema.optional().catch(undefined),
+    }),
   }),
 })
 
@@ -71,11 +85,26 @@ async function readRpc(response: Response) {
   return null
 }
 
+function standard(attributes: string[]) {
+  return attributes.includes('standard') && !attributes.some((attribute) => ['virtual-interline', 'hidden-city'].includes(attribute))
+}
+
 function showTime(dateTime: string) {
   return dateTime.slice(11, 16)
 }
 
+function schedule(flight: z.infer<typeof itinerarySchema>) {
+  const from = flight.departure.dateTime
+  const to = flight.arrival.dateTime
+  // Compare local calendar days. UTC subtraction would hide overnight changes across time zones.
+  const arrivalDayOffset = (Date.parse(to.slice(0, 10)) - Date.parse(from.slice(0, 10))) / 86_400_000
+  return { departureTime: showTime(from), arrivalTime: showTime(to), arrivalDayOffset, duration: flight.duration }
+}
+
 export async function findProviderFares(request: FlightRequest, signal: AbortSignal): Promise<FlightOption[]> {
+  const from = requestedAirportCode(request.origin)
+  const to = requestedAirportCode(request.destination)
+  const periodStart = request.departurePeriod && flightDeparturePeriods.indexOf(request.departurePeriod) * 360
   const headers = new Headers({
     Accept: 'application/json, text/event-stream',
     'Content-Type': 'application/json',
@@ -105,7 +134,9 @@ export async function findProviderFares(request: FlightRequest, signal: AbortSig
   const result = resultSchema.parse(await rpc('tools/call', {
     name: 'sk_flights_search',
     arguments: {
-      origin: request.origin, destination: request.destination,
+      origin: from ?? request.origin, destination: to ?? request.destination,
+      ...(from && { departureAirports: [from] }),
+      ...(to && { arrivalAirports: [to] }),
       departureDate: request.departure,
       ...(request.trip === 'return' && { returnDate: request.returnDate }),
       fareClass: cabinClass[request.fareClass], adults: request.travellers, currency: 'GBP',
@@ -113,20 +144,28 @@ export async function findProviderFares(request: FlightRequest, signal: AbortSig
       ...(request.maxStops === '0' && { maxStops: 'none' }),
       ...(request.maxStops === '1' && { maxStops: 'one' }),
       ...(request.maxLayoverHours !== undefined && { maxLayoverDuration: Math.floor(request.maxLayoverHours * 60) }),
-      limit: resultLimit, sort: 'price',
+      ...(periodStart !== undefined && { departureTimeEarliest: periodStart, departureTimeLatest: periodStart + 359 }),
+      limit: request.maxStops === '0' && !from && !to ? resultLimit : scanLimit, sort: 'price',
     },
   })).result
   if (result.isError) throw new Error('Skiplagged flight search is unavailable')
   const at = new Date().toISOString()
+  const { pricing, flights } = result.structuredContent
 
-  const options = result.structuredContent.flights.flatMap((value, index): FlightOption[] => {
+  const options = flights.flatMap((value, index): FlightOption[] => {
     const parsed = cardSchema.safeParse(value)
     if (!parsed.success) return []
-    const { price, deepLink, returnFlight, airlines, departure, arrival, duration, attributes, layovers } = parsed.data
+    const { price, priceBasis, deepLink, returnFlight, airlines, departure, arrival, attributes, layovers } = parsed.data
+    // Some searches return only the starting price for a return. Keep it separate from complete itineraries.
+    const startingPrice = priceBasis === 'from'
+    const separateTickets = priceBasis === 'separate_tickets'
+    if (request.trip === 'one-way' && (returnFlight || priceBasis)) return []
+    if (request.trip === 'return' && (startingPrice ? Boolean(returnFlight)
+      : returnFlight?.departure.dateTime.slice(0, 10) !== request.returnDate)) return []
     if (departure.dateTime.slice(0, 10) !== request.departure
-      || (returnFlight?.departure.dateTime.slice(0, 10) ?? '') !== (request.trip === 'return' ? request.returnDate : '')
-      || !attributes.includes('standard')
-      || (returnFlight && !returnFlight.attributes.includes('standard'))) return []
+      || (from && (departure.airport !== from || (returnFlight && returnFlight.arrival.airport !== from)))
+      || (to && (arrival.airport !== to || (returnFlight && returnFlight.departure.airport !== to)))
+      || !standard(attributes) || (returnFlight && !standard(returnFlight.attributes))) return []
     const stops = layovers === undefined || (returnFlight && returnFlight.layovers === undefined)
       ? undefined : Math.max(layovers, returnFlight?.layovers ?? 0)
     if ((request.maxStops === '0' || request.maxStops === '1')
@@ -136,20 +175,27 @@ export async function findProviderFares(request: FlightRequest, signal: AbortSig
     const carrier = returnFlight && returnFlight.airlines !== airlines ? `${airlines} / ${returnFlight.airlines}` : airlines
     const route = `${departure.airport} → ${arrival.airport}`
       + (returnFlight ? ` · Return ${returnFlight.departure.airport} → ${returnFlight.arrival.airport}` : '')
-    const quote = `${carrier} · ${route} · ${formatFlightMoney(amountMinor)} for ${request.travellers} ${request.travellers === 1 ? 'traveller' : 'travellers'}`
+    const quote = `${carrier} · ${route} · ${startingPrice ? 'From ' : ''}${formatFlightMoney(amountMinor)} for ${request.travellers} ${request.travellers === 1 ? 'traveller' : 'travellers'}`
+    const ticketNote = startingPrice ? 'Starting price for a return. Choose the inbound flight at the source to confirm the total. '
+      : separateTickets ? 'Two separate one-way tickets. ' : ''
+    const usdMinor = price.usdAmount && parseMoneyToMinor(price.usdAmount, 'USD')
+    const conversion = usdMinor ? ` from ${formatFlightMoney(usdMinor, 'USD')}` : ''
+    const rate = usdMinor && pricing
+      ? ` at £${pricing.rate} per USD (${rateDate.format(new Date(pricing.rateAsOf))} UTC)` : ''
+    const annotation = `${ticketNote}Skiplagged estimates the GBP price${conversion}${rate}. Optional extras may cost more.`
     const unavailable = stops !== 0 && request.timeValuePerHour !== undefined ? ' This source could not confirm the layover length.' : ''
     return [{
       id: `provider-${index + 1}`, airline: carrier, sourceName: 'Skiplagged', sourceUrl: deepLink,
-      departureTime: showTime(departure.dateTime), arrivalTime: showTime(arrival.dateTime), duration,
+      ...schedule(parsed.data), separateTickets, startingPrice, inbound: returnFlight && schedule(returnFlight),
       routeLegs: [
         { origin: departure.airport, destination: arrival.airport, stops: layovers },
         ...(returnFlight ? [{ origin: returnFlight.departure.airport, destination: returnFlight.arrival.airport, stops: returnFlight.layovers }] : []),
       ],
       stops, layoverMinutes: stops === 0 ? 0 : undefined, currency: price.currency,
-      agentNote: `${route}. The fare is an indicative GBP conversion. The booking site sets the final price.${unavailable}`,
-      expenses: [{ id: 'fare', label: 'Quoted fare', kind: 'item', amountMinor, removable: false, evidenceIds: ['fare'] }],
+      agentNote: `${route}. ${annotation}${unavailable}`,
+      expenses: [{ id: 'fare', label: startingPrice ? 'Starting price' : 'Quoted fare', kind: 'item', amountMinor, removable: false, evidenceIds: ['fare'] }],
       evidence: { fare: { sourceName: 'Skiplagged', sourceUrl: deepLink, excerpt: quote, capturedAt: at,
-        annotation: 'Provider fare for the whole trip. GBP is indicative and optional extras may cost more.' } },
+        annotation: annotation + unavailable } },
     }]
   }).filter(({ departureTime }) => matchesFlightDeparture(departureTime, request.departurePeriod)).sort((left, right) => left.expenses[0].amountMinor - right.expenses[0].amountMinor)
   return options.slice(0, resultLimit)

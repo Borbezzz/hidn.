@@ -111,3 +111,12 @@ test('departure periods meet at six-hour boundaries in airport local time', () =
   assert.ok(matchesFlightDeparture('18:00', 'Evening'))
   assert.ok(matchesFlightDeparture('02:45', undefined))
 })
+
+test('supports explicit month-first dates and stays of different lengths', () => {
+  const trip = readFlightRequest('Madrid to Rome March 4–9, 2027 for 2 adults', today)
+  assert.deepEqual([trip.destination, trip.departure, trip.returnDate], ['Rome', '2027-03-04', '2027-03-09'])
+  const legs = readFlightItinerary('Paris to Berlin on March 4, 2027, staying there for 3 nights, then to Rome, then to Lisbon two weeks later', today)
+  assert.deepEqual(legs.map(({ destination, departure }) => [destination, departure]), [
+    ['Berlin', '2027-03-04'], ['Rome', '2027-03-07'], ['Lisbon', '2027-03-21'],
+  ])
+})

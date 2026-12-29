@@ -96,7 +96,7 @@ export function FlightRouteMap({ legs, activeLeg, activeOptionId }: {
       )}
       {display.length ? (
         <ul className={styles.legend}>
-          {display.map(({ key, origin, destination, colour, focused, arc, fareCount, hasUnconfirmedStops }) => {
+          {display.map(({ key, origin, destination, bidirectional, colour, focused, arc, fareCount, hasUnconfirmedStops }) => {
             const details = [
               fareCount > 0 ? `${fareCount} ${fareCount === 1 ? 'fare' : 'fares'}` : null,
               !arc ? 'Coordinates unavailable' : hasUnconfirmedStops ? 'Stops not plotted' : null,
@@ -106,8 +106,8 @@ export function FlightRouteMap({ legs, activeLeg, activeOptionId }: {
             const label = <>
               <span className={styles.routeSwatch} data-unmapped={!arc} aria-hidden="true" />
               <span>
-                <strong>{origin.label}<span className={styles.srOnly}>{originCode}</span> <span aria-hidden="true">→</span>
-                  <span className={styles.srOnly}> to </span> {destination.label}<span className={styles.srOnly}>{destinationCode}</span></strong>
+                <strong>{origin.label}<span className={styles.srOnly}>{originCode}</span> <span aria-hidden="true">{bidirectional ? '↔' : '→'}</span>
+                  <span className={styles.srOnly}>{bidirectional ? ' to and from ' : ' to '}</span> {destination.label}<span className={styles.srOnly}>{destinationCode}</span></strong>
                 {details && <small>{details}</small>}
               </span>
             </>

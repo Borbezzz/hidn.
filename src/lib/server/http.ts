@@ -42,7 +42,7 @@ export function createApi({ service, secret, secureCookies, createLimitPerMinute
     if (secret.length < 32) {
       return json({ error: {
         code: 'checkout_unavailable',
-        message: 'Checkout sessions are unavailable. Try the sample checkout.',
+        message: 'Checkout sessions are unavailable.',
         retryable: false,
       } }, 503)
     }
@@ -50,8 +50,7 @@ export function createApi({ service, secret, secureCookies, createLimitPerMinute
       return await work()
     } catch (error) {
       if (error instanceof HttpError) {
-        const demo = error.error.code === 'unsupported_checkout' ? { demo: { demo: 'replay' } } : {}
-        return json({ error: error.error, ...demo }, error.status)
+        return json({ error: error.error }, error.status)
       }
       console.error('Unhandled API error', error instanceof Error ? error.name : 'unknown')
       return json({ error: { code: 'internal_error', message: 'Something went wrong.', retryable: true } }, 500)

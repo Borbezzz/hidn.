@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { flightOptions } from './flight-data.ts'
+import { flightOptions } from './flight-fixtures.test-data.ts'
 import { initialFlightProgress, updateFlightProgress } from './flight-search.ts'
 
 test('streams each layer once and keeps the stack when new evidence arrives', () => {

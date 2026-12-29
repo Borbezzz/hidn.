@@ -12,8 +12,7 @@ export function flightStackTotal(expenses: readonly Expense[]) {
 
 export function flightStackScale(options: readonly FlightOption[], option: FlightOption) {
   return Math.max(1, ...options
-    .filter((other) => (other.currency ?? 'GBP') === (option.currency ?? 'GBP')
-      && Boolean(other.capturedFare) === Boolean(option.capturedFare))
+    .filter((other) => (other.currency ?? 'GBP') === (option.currency ?? 'GBP'))
     .map(({ expenses }) => flightStackTotal(expenses)))
 }
 
