@@ -8,7 +8,7 @@ import { DEFAULT_H_BASE_URL } from '../agent/h-client.ts'
 import { parseMoneyToMinor, redactExcerpt } from '../agent/money.ts'
 import type { Expense } from '../contracts.ts'
 import { findProviderFares } from './flight-provider.ts'
-import { flightDateSamples, flightSources, googleFlightStartUrl, isFlightSourcePage, linkedFlightSource, type FlightSource } from './flight-sources.ts'
+import { flightDateSamples, flightSources, isFlightSourcePage, linkedFlightSource, type FlightSource } from './flight-sources.ts'
 
 const api = (process.env.HAI_API_BASE_URL || DEFAULT_H_BASE_URL).replace(/\/+$/, '')
 const providerOrigin = new URL(api).origin
@@ -174,7 +174,7 @@ function startUrl(request: FlightRequest, source: FlightSource) {
   if (request.flightUrl || source.id !== 'google') return source.url
   const query = `Flights from ${request.origin} to ${request.destination} on ${request.departure}`
     + (request.trip === 'return' ? ` returning ${request.returnDate}` : ' one way')
-  return googleFlightStartUrl(request) ?? `${source.url}?${new URLSearchParams({ q: query, hl: 'en', gl: 'GB', curr: 'GBP' })}`
+  return `${source.url}?${new URLSearchParams({ q: query, hl: 'en', gl: 'GB', curr: 'GBP' })}`
 }
 
 function providerFetch(key: string, path: string, signal: AbortSignal, init: RequestInit = {}) {
@@ -465,24 +465,26 @@ async function searchWebsite(request: FlightRequest, source: FlightSource, dates
 async function searchProvider(request: FlightRequest, dates: ReturnType<typeof flightDateSamples>, emit: Emit, signal: AbortSignal) {
   const source = { id: 'skiplagged', label: 'Skiplagged' }
   activity(emit, source, `Checking ${dates.length} ${dates.length === 1 ? 'date' : 'dates'} on Skiplagged.`)
-  const results = await Promise.all(dates.map(async (date) => {
-    const options = await findProviderFares({ ...request, ...date }, signal).catch(() => [])
+  const results = await Promise.allSettled(dates.map(async (date) => {
+    const options = await findProviderFares({ ...request, ...date }, signal)
     return options.map((option) => ({ ...option, id: `${option.id}-${date.departure}`, sourceAgentId: source.id,
       departureDate: date.departure, returnDate: date.returnDate || undefined }))
   }))
-  const options = results.flat()
-  activity(emit, source, options.length ? `Found ${options.length} matching quotes.` : 'No matching fares could be verified.',
-    options.length ? 'complete' : 'error')
-  return options
+  const options = results.flatMap((result) => result.status === 'fulfilled' ? result.value : [])
+  const failures = results.filter((result) => result.status === 'rejected').length
+  const unavailable = failures === dates.length
+  const summary = unavailable ? 'Couldn’t retrieve live prices. Check the route or try again.'
+    : `${options.length} matching ${options.length === 1 ? 'quote' : 'quotes'}.${failures ? ' Some dates could not be checked.' : ''}`
+  if (!signal.aborted) activity(emit, source, summary, unavailable ? 'error' : 'complete')
+  return { options, unavailable }
 }
 
 function lowestFares(options: readonly FlightOption[]) {
-  const sorted = options.filter(({ expenses }) => expenses.length > 0)
-    .sort((left, right) => left.expenses[0].amountMinor - right.expenses[0].amountMinor)
+  const sorted = rankFlightOptions(options.filter(({ expenses }) => expenses.length > 0)).map(({ option }) => option)
   const seen = new Set<string>()
-  return sorted.filter(({ airline, departureDate, returnDate, departureTime, arrivalTime, expenses, origin, destination, routeLegs }) => {
+  return sorted.filter(({ airline, departureDate, returnDate, departureTime, arrivalTime, expenses, origin, destination, routeLegs, inbound, separateTickets, startingPrice, currency }) => {
     const identity = JSON.stringify([normalise(airline), departureDate, returnDate, departureTime, arrivalTime,
-      routeLegs?.[0]?.origin ?? origin, routeLegs?.[0]?.destination ?? destination, expenses[0].amountMinor])
+      routeLegs?.[0]?.origin ?? origin, routeLegs?.[0]?.destination ?? destination, routeLegs?.[1], inbound, separateTickets, startingPrice, currency, expenses[0].amountMinor])
     if (seen.has(identity)) return false
     seen.add(identity)
     return true
@@ -494,6 +496,7 @@ export async function searchLiveFlights(request: FlightRequest, key: string | un
     publish: (option: FlightOption) => void) => Promise<void>) {
   const options = new Map<string, FlightOption>()
   let shortlist: FlightOption[] = []
+  let providerUnavailable = false
   const publish = () => {
     if (signal.aborted) return
     const next = lowestFares([...options.values()])
@@ -531,13 +534,14 @@ export async function searchLiveFlights(request: FlightRequest, key: string | un
     }
   } else {
     const dates = flightDateSamples(request)
-    const provider = searchProvider(request, dates, emit, signal).then((fares) => {
+    const provider = searchProvider(request, dates, emit, signal).then(({ options: fares, unavailable }) => {
+      providerUnavailable = unavailable
       for (const option of fares) options.set(option.id, option)
       publish()
     })
     if (key) {
       const browsing = AbortSignal.any([signal, AbortSignal.timeout(100000)])
-      const sources = flightSources(request.origin, request.destination)
+      const sources = flightSources(request.origin)
       for (const source of sources) activity(emit, source, 'Waiting for a browser slot.', 'queued')
       const slots = Math.min(sources.length, await browserSlots(key, browsing))
       let next = 0
@@ -561,12 +565,12 @@ export async function searchLiveFlights(request: FlightRequest, key: string | un
       shortlist = rankFlightOptions(shortlist.map((option) => option.id === updated.id ? updated : option)).map(({ option }) => option)
       emit({ type: 'shortlist', options: shortlist })
     })
-  } else if (shortlist.length && !key && !signal.aborted) {
-    activity(emit, { id: 'checkout', label: 'Airline checkout' }, 'Connect the browser provider to check the airline total.', 'error')
   }
   if (!signal.aborted) {
     emit(shortlist.length ? { type: 'complete' } : { type: 'error', message: request.flightUrl
       ? 'No fares could be verified on this link. Check that another visitor can open the results.'
-      : 'No live fares could be verified for this trip. Try again or change your route and dates.' })
+      : providerUnavailable && !key
+        ? 'We couldn’t reach live fares for this trip. Check your city or airport codes and try again.'
+        : 'No matching fares could be verified. Try another date or adjust your filters.' })
   }
 }

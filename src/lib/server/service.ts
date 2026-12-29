@@ -38,9 +38,8 @@ const memoryHost = (source: Source, merchant: string) => (source === 'live' ? me
 function parseCreate(body: unknown, supportedUrl: Dependencies['supportedUrl']): { source: Source; url: string } {
   const parsed = createSessionRequestSchema.safeParse(body)
   if (!parsed.success) {
-    throw new HttpError(422, 'invalid_request', 'Send an HTTPS checkout link or use the sample checkout.')
+    throw new HttpError(422, 'invalid_request', 'Send a supported HTTPS checkout link.')
   }
-  if ('demo' in parsed.data) return { source: parsed.data.demo, url: '' }
   const approvedTarget = supportedUrl(parsed.data.checkoutUrl)
   if (!approvedTarget) {
     throw new HttpError(422, 'unsupported_checkout', 'That checkout is not supported yet.')
@@ -124,7 +123,7 @@ export function createSessionService({
       failure = code === 'cart_changed'
         ? { code: 'cart_changed', message: 'The cart changed after it was read. Start a fresh checkout.', retryable: false }
         : code === 'sandbox_unreachable'
-          ? { code, message: 'The browser sandbox could not be reached. Try the sample checkout.', retryable: true }
+          ? { code, message: 'The browser sandbox could not be reached. Try again later.', retryable: true }
           : providerError('The browser task could not be confirmed. Check the cart before trying again.')
     }
     const record = (await store.get(id))!
@@ -148,7 +147,7 @@ export function createSessionService({
       const { source, url } = parseCreate(body, supportedUrl)
       const agent = requireAgent(source)
       const id = randomUUID()
-      const merchant = source === 'live' ? new URL(url).hostname : 'Sample checkout'
+      const merchant = new URL(url).hostname
       const remembered = (await hints?.lookup(memoryHost(source, merchant))) ?? []
       const at = timestamp()
       await store.insert({

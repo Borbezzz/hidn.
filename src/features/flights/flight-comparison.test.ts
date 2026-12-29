@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { flightLayerKey, flightTotal, rankFlightOptions, toggleComparedFare } from './flight-comparison.ts'
-import { flightOptions, sampleFlightOptions } from './flight-data.ts'
+import { flightOptions, sampleFlightOptions } from './flight-fixtures.test-data.ts'
 import { flightStackFrame, flightStackScale, layoutFlightStack } from './flight-stack.ts'
 
 test('compares equivalent layers and keeps checked baggage distinct', () => {
@@ -35,7 +35,7 @@ test('checks and unchecks fares without displacing a checked fare at the limit',
   assert.deepEqual(toggleComparedFare(remaining, 'dollars'), ['aster', 'northline', 'dollars'])
 })
 
-test('both demo legs keep the cabin bag and two suitcases after removing the extras', () => {
+test('both legs keep the cabin bag and two suitcases after removing the extras', () => {
   const remove = ['insurance', 'bike', 'seat']
   const totals = sampleFlightOptions.map((leg) => leg.map(({ expenses }) => {
     const kept = expenses.filter(({ id }) => !remove.includes(id))

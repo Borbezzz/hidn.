@@ -18,9 +18,8 @@ export function flightTotal(expenses: readonly Expense[], removed: readonly stri
 }
 
 export function liveFlightPriceLabel(option: FlightOption, removed: readonly string[] = []) {
-  if (option.expenses.some(({ id }) => option.evidence?.[id]?.illustrative && !removed.includes(id))) {
-    return 'Includes illustrative add-ons'
-  }
+  if (removed.length && !option.checkoutPrepared) return 'Your estimate'
+  if (option.startingPrice) return 'Starting price'
   if (option.checkoutPricing?.status === 'verified') return 'Airline-verified total'
   if (option.checkoutPricing?.status === 'partial') return 'Partial airline total'
   if (option.checkoutPrepared) return 'Airline checkout'
@@ -35,7 +34,8 @@ export function rankFlightOptions(options: readonly FlightOption[], drafts: Reco
       const currencyOrder = (left.option.currency ?? 'GBP').localeCompare(right.option.currency ?? 'GBP')
       const priceOrder = checkoutOrder[left.option.checkoutPricing?.status ?? 'unavailable']
         - checkoutOrder[right.option.checkoutPricing?.status ?? 'unavailable']
-      return currencyOrder || priceOrder || left.total - right.total
+      const incomplete = Number(Boolean(left.option.startingPrice)) - Number(Boolean(right.option.startingPrice))
+      return currencyOrder || incomplete || priceOrder || left.total - right.total
     })
 }
 

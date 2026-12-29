@@ -4,8 +4,6 @@ import { emptyFlightRequest } from '../../features/flights/flight-request.ts'
 import type { FlightSearchEvent } from '../../features/flights/flight-search.ts'
 import { hasObservedPrice, hasOfferTimes, searchLiveFlights } from './flight-search.ts'
 import { flightDateSamples, flightSources, isFlightSourcePage } from './flight-sources.ts'
-import { sampleFlightOptions } from '../../features/flights/flight-data.ts'
-import { capturedDemoFares, fillIllustrativeAddOns, recordedProviderFares } from './flight-captures.ts'
 
 test('a separate charge must match the GBP amount and exact source text', () => {
   assert.equal(hasObservedPrice('TAP Air Portugal · Cabin bag £28.50', 'Cabin bag £28.50', 2850), true)
@@ -31,9 +29,8 @@ test('an offer quote contains the matching local departure and arrival times', (
 })
 
 test('selects local sites by departure and samples the requested dates together', () => {
-  assert.deepEqual(flightSources('London', 'San Francisco').slice(0, 4).map(({ id }) => id),
-    ['google', 'british-airways', 'virgin-atlantic', 'united'])
-  assert.deepEqual(flightSources('SFO', 'SYD').slice(0, 3).map(({ id }) => id), ['google', 'united', 'qantas'])
+  assert.deepEqual(flightSources('London'), flightSources('LHR'))
+  assert.deepEqual(flightSources('SFO'), flightSources('New York'))
   assert.ok(flightSources('London Heathrow (LHR)').some(({ id }) => id === 'travelsupermarket'))
   assert.ok(flightSources('SFO').some(({ id }) => id === 'priceline'))
   assert.ok(flightSources('Sydney').some(({ id }) => id === 'webjet'))
@@ -45,68 +42,6 @@ test('selects local sites by departure and samples the requested dates together'
   const source = flightSources('SFO').find(({ id }) => id === 'kayak')!
   assert.equal(isFlightSourcePage(source, 'https://kayak.com/flights/SFO-SYD/2027-01-03'), true)
   assert.equal(isFlightSourcePage(source, 'https://kayak.com.example.org/flights'), false)
-})
-
-test('London demo fares match the supplied one-way capture without unconfirmed add-ons', () => {
-  const fares = capturedDemoFares(0)
-  assert.deepEqual(fares.map(({ airline, origin, departureTime, expenses }) => [airline, origin, departureTime, expenses[0].amountMinor]), [
-    ['Tap Air Portugal', 'LHR', '06:00', 37_000], ['United', 'LHR', '10:05', 48_200],
-    ['British Airways', 'LHR', '11:45', 53_600], ['SWISS', 'LGW', '08:35', 43_700],
-    ['SWISS', 'LHR', '09:00', 44_200], ['SWISS', 'LCY', '09:15', 44_900],
-  ])
-  for (const fare of fares) {
-    assert.equal(fare.currency, 'EUR')
-    assert.equal(fare.departureDate, '2027-02-08')
-    assert.equal(fare.destination, 'SFO')
-    assert.equal(fare.capturedFare, true)
-    assert.equal(fare.expenses[0].removable, false)
-    assert.equal(fare.evidence?.fare.imageUrl, '/flight-evidence/google/london-feb-8.png')
-    assert.equal(new URL(fare.sourceUrl!).searchParams.get('curr'), 'EUR')
-  }
-  assert.ok(fares.every(({ expenses }) => expenses.length === 1))
-})
-
-test('Sydney captures retain required-only prices and screenshot provenance', () => {
-  const fares = capturedDemoFares(1)
-  assert.equal(fares.length, 10)
-  for (const fare of fares) {
-    assert.equal(fare.departureDate, '2027-02-15')
-    assert.equal(fare.capturedFare, true)
-    assert.equal(fare.expenses.length, 1)
-    assert.equal(fare.expenses[0].removable, false)
-    assert.equal(fare.evidence?.fare.sourceName, 'Google Flights')
-    assert.match(fare.evidence?.fare.imageUrl ?? '', /^\/flight-evidence\/google\/sydney-/)
-  }
-})
-
-test('provider quotes retain their fares without fabricated charges or screenshots', () => {
-  const quotes = recordedProviderFares(1, '2027-02-15')
-  assert.ok(quotes.length > 0)
-  for (const fare of quotes) {
-    assert.deepEqual(fare.expenses.map(({ id, removable }) => [id, removable]), [['fare', false]])
-    assert.ok(fare.evidence?.fare.sourceUrl)
-    assert.equal(fare.evidence?.fare.imageUrl, undefined)
-  }
-})
-
-test('fills only undocumented add-ons and keeps verified screenshots attached to their original charges', () => {
-  const fare = capturedDemoFares(0)[0]
-  const example = sampleFlightOptions[0][0]
-  const insurance = example.expenses.find(({ id }) => id === 'insurance')!
-  const observed = {
-    ...fare,
-    expenses: [...fare.expenses, { ...insurance, amountMinor: 4_757 }],
-    evidence: { ...fare.evidence, insurance: { excerpt: 'Travel insurance €47.57', imageUrl: '/flight-evidence/tap-insurance.png' } },
-    checkoutPricing: { status: 'partial' as const, note: 'Insurance confirmed.' },
-  }
-  const filled = fillIllustrativeAddOns(observed, example)
-  assert.deepEqual(filled.expenses.slice(0, 2), observed.expenses)
-  assert.equal(filled.evidence?.insurance, observed.evidence.insurance)
-  const fallbacks = filled.expenses.slice(2)
-  assert.deepEqual(fallbacks.map(({ id }) => id), ['bag', 'seat', 'checked-bags', 'bike'])
-  assert.ok(fallbacks.every(({ id }) => filled.evidence?.[id]?.illustrative && !filled.evidence[id].imageUrl && !filled.evidence[id].sourceUrl))
-  const verified = { ...observed, checkoutPricing: { status: 'verified' as const, note: 'Confirmed.' } }
-  assert.equal(fillIllustrativeAddOns(verified, example), verified)
 })
 
 test('a linked trip reads the exact page and verifies its displayed currency without searching other sites', async (context) => {
@@ -180,7 +115,7 @@ test('verifies a Google price against one displayed row when the agent reorders 
 test('a typed trip searches its departure-market sites and ranks verified offers across sources', async (context) => {
   const sessions = new Map<string, URL>()
   const departureDate = '2099-02-08'
-  const quotes = new Map([['www.skyscanner.net', 29_000], ['www.kayak.co.uk', 25_000], ['www.britishairways.com', 10_000]])
+  const quotes = new Map([['www.skyscanner.net', 29_000], ['www.kayak.co.uk', 25_000], ['www.expedia.co.uk', 10_000]])
   const providerDates: string[] = []
   let inFlight = 0
   let highestConcurrency = 0
@@ -208,7 +143,7 @@ test('a typed trip searches its departure-market sites and ranks verified offers
     const amountMinor = quotes.get(source.hostname)
     const quote = `Example Air 09:15 to 11:05 £${(amountMinor ?? 0) / 100}`
     if (url.pathname.endsWith('/changes')) {
-      const observed = source.hostname === 'www.britishairways.com' ? 'https://unrelated.com/results' : source.href
+      const observed = source.hostname === 'www.expedia.co.uk' ? 'https://unrelated.com/results' : source.href
       return Response.json({ status: 'completed', new_events: [{ type: 'AgentEvent', timestamp: '2026-11-28T10:00:00Z',
         data: { kind: 'observation_event', metadata: { url: observed, text: quote } } }] })
     }
@@ -224,11 +159,81 @@ test('a typed trip searches its departure-market sites and ranks verified offers
     trip: 'one-way', flexDays: 2,
   }, 'test-key', (event) => events.push(event), new AbortController().signal)
 
-  assert.equal(sessions.size, 12)
+  assert.equal(sessions.size, flightSources('LHR').length)
   assert.equal(highestConcurrency, 6)
   assert.ok([...sessions.values()].some(({ hostname }) => hostname === 'www.travelsupermarket.com'))
   assert.deepEqual(providerDates.sort(), ['2099-02-06', '2099-02-07', '2099-02-08', '2099-02-09', '2099-02-10'])
   const shortlist = events.findLast((event) => event.type === 'shortlist')
   assert.deepEqual(shortlist?.options.map(({ sourceName }) => sourceName), ['KAYAK', 'Skyscanner'])
   assert.equal(events.at(-1)?.type, 'complete')
+})
+
+test('live searches distinguish an unavailable provider from a search with no matching flights', async (context) => {
+  let available = false
+  context.mock.method(globalThis, 'fetch', async () => {
+    if (!available) return new Response(null, { status: 503 })
+    return Response.json({ id: 1, result: { structuredContent: { flights: [] } } })
+  })
+
+  const request = { ...emptyFlightRequest, origin: 'London', destination: 'San Francisco',
+    trip: 'one-way' as const, departure: '2099-02-08', extras: { bike: true, checkedBags: 2 } }
+  for (available of [false, true]) {
+    const events: FlightSearchEvent[] = []
+    await searchLiveFlights(request, undefined, (event) => events.push(event), new AbortController().signal)
+    assert.deepEqual(events.map((event) => event.type), ['agent', 'agent', 'error'])
+    const error = events.find((event) => event.type === 'error')
+    assert.match(error?.message ?? '', available ? /No matching fares/ : /reach live fares/)
+  }
+})
+
+test('keeps distinct return times, marks starting prices, and never invents charges for requested extras', async (context) => {
+  const outbound = {
+    airlines: 'Example Air', duration: '9h', layovers: 0, attributes: ['standard'],
+    departure: { airport: 'JFK', dateTime: '2099-06-08T22:00:00-04:00' },
+    arrival: { airport: 'LHR', dateTime: '2099-06-09T12:00:00+01:00' },
+    price: { amount: 423.45, currency: 'GBP' }, deepLink: 'https://skiplagged.com/flights/view/start',
+  }
+  const returning = {
+    airlines: 'Example Air', duration: '8h', layovers: 0, attributes: ['standard'],
+    departure: { airport: 'LHR', dateTime: '2099-06-15T10:00:00+01:00' },
+    arrival: { airport: 'JFK', dateTime: '2099-06-15T13:00:00-04:00' },
+  }
+  const complete = { ...outbound, returnFlight: returning, priceBasis: 'separate_tickets' }
+  const calls: string[] = []
+  context.mock.method(globalThis, 'fetch', async (_: string, init: RequestInit) => {
+    const rpc = JSON.parse(String(init.body))
+    calls.push(rpc.method)
+    if (rpc.method === 'notifications/initialized') return new Response(null, { status: 202 })
+    if (rpc.method === 'initialize') return Response.json({ id: 1, result: {} })
+    assert.equal(rpc.params.arguments.origin, 'JFK')
+    assert.deepEqual(rpc.params.arguments.departureAirports, ['JFK'])
+    assert.deepEqual(rpc.params.arguments.arrivalAirports, ['LHR'])
+    assert.equal(rpc.params.arguments.returnDate, '2099-06-15')
+    return Response.json({ id: 1, result: { structuredContent: { flights: [
+      { ...outbound, priceBasis: 'from', price: { amount: 225, currency: 'GBP' } },
+      complete,
+      { ...complete, returnFlight: { ...returning,
+        departure: { airport: 'LHR', dateTime: '2099-06-15T11:00:00+01:00' } } },
+      { ...complete, departure: { ...outbound.departure, airport: 'EWR' } },
+      { ...complete, returnFlight: { ...returning, attributes: ['standard', 'hidden-city'] } },
+      { ...outbound, priceBasis: 'round_trip' },
+    ] } } })
+  })
+
+  const events: FlightSearchEvent[] = []
+  await searchLiveFlights({
+    ...emptyFlightRequest, origin: 'New York (JFK)', destination: 'LHR', departure: '2099-06-08',
+    returnDate: '2099-06-15', baggage: 'Cabin bag', seat: 'Window', extras: { insurance: true },
+  }, undefined, (event) => events.push(event), new AbortController().signal)
+  assert.deepEqual(calls, ['initialize', 'notifications/initialized', 'tools/call'])
+  assert.equal(events.at(-1)?.type, 'complete')
+  const fares = events.findLast((event) => event.type === 'shortlist')!.options
+  assert.deepEqual(fares.map((option) => option.inbound?.departureTime), ['10:00', '11:00', undefined])
+  assert.ok(fares.every((option) => option.arrivalDayOffset === 1 && option.expenses.length === 1))
+  assert.equal(fares[0].expenses[0].amountMinor, 42_345)
+  assert.equal(fares[0].separateTickets, true)
+  assert.equal(fares[2].startingPrice, true)
+  assert.match(fares[2].evidence?.fare.excerpt ?? '', /From £225/)
+  assert.doesNotMatch(fares[2].evidence?.fare.annotation ?? '', /USD/)
+  assert.equal(fares[2].checkoutOffer, undefined)
 })

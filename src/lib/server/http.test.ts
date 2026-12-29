@@ -5,11 +5,13 @@ import { createReplayAgent } from './replay-agent.ts'
 import { createSessionService } from './service.ts'
 import { createMemoryStore } from './store.ts'
 
+const checkout = JSON.stringify({ checkoutUrl: 'https://shop.test/checkout' })
+
 function setup(limit = 10, secret = 'test-only-secret-long-enough-for-tests') {
   const service = createSessionService({
     store: createMemoryStore(),
     agentFor: () => createReplayAgent({}),
-    supportedUrl: () => false,
+    supportedUrl: (url) => url === 'https://shop.test/checkout',
   })
   return createApi({ service, secret, secureCookies: true, createLimitPerMinute: limit })
 }
@@ -20,14 +22,14 @@ const get = (cookie: string) => new Request('https://hidn.test/api/sessions/x?af
 const cookieOf = (r: Response) => r.headers.get('set-cookie')!.split(';')[0]!
 
 test('creating a session returns 202 and a protected cookie', async () => {
-  const response = await setup().create(post('{"demo":"replay"}'))
+  const response = await setup().create(post(checkout))
   assert.equal(response.status, 202)
   assert.match(response.headers.get('set-cookie')!, /HttpOnly; SameSite=Lax; Max-Age=86400; Secure/)
   assert.equal((await response.json()).session.stage, 'observing')
 })
 
 test('an unconfigured signing secret returns 503 without minting a cookie', async () => {
-  const response = await setup(10, '').create(post('{"demo":"replay"}'))
+  const response = await setup(10, '').create(post(checkout))
   assert.equal(response.status, 503)
   assert.equal(response.headers.get('set-cookie'), null)
   assert.equal((await response.json()).error.code, 'checkout_unavailable')
@@ -35,7 +37,7 @@ test('an unconfigured signing secret returns 503 without minting a cookie', asyn
 
 test('the owner can read the session; a forged cookie cannot', async () => {
   const api = setup()
-  const created = await api.create(post('{"demo":"replay"}'))
+  const created = await api.create(post(checkout))
   const { session } = await created.json()
   const cookie = cookieOf(created)
   assert.equal((await api.get(get(cookie), session.id)).status, 200)
@@ -45,7 +47,7 @@ test('the owner can read the session; a forged cookie cannot', async () => {
 
 test('the signed checkout session completes the replay through the HTTP handlers', async () => {
   const api = setup()
-  const created = await api.create(post('{"demo":"replay"}'))
+  const created = await api.create(post(checkout))
   assert.equal(created.status, 202)
   const { session: { id } } = await created.json()
   const cookie = cookieOf(created)
@@ -77,16 +79,22 @@ test('invalid JSON returns a typed 400', async () => {
   assert.equal((await response.json()).error.code, 'invalid_json')
 })
 
-test('an unsupported link returns 422 with a demo option', async () => {
+test('an unsupported link returns 422 without a replay fallback', async () => {
   const response = await setup().create(post('{"checkoutUrl":"https://example.com"}'))
   assert.equal(response.status, 422)
   const body = await response.json()
   assert.equal(body.error.code, 'unsupported_checkout')
-  assert.deepEqual(body.demo, { demo: 'replay' })
+  assert.equal(body.demo, undefined)
+})
+
+test('a caller cannot switch sessions to a replay cart', async () => {
+  const response = await setup().create(post('{"demo":"replay"}'))
+  assert.equal(response.status, 422)
+  assert.equal(response.headers.get('set-cookie'), null)
 })
 
 test('session creation is rate limited', async () => {
   const api = setup(1)
-  await api.create(post('{"demo":"replay"}'))
-  assert.equal((await api.create(post('{"demo":"replay"}'))).status, 429)
+  await api.create(post(checkout))
+  assert.equal((await api.create(post(checkout))).status, 429)
 })

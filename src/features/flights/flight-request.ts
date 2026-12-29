@@ -14,6 +14,7 @@ export const emptyFlightRequest: FlightRequest = {
 
 const monthNames = 'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?'
 const monthCodes = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')
+const monthFirst = new RegExp(`\\b(${monthNames})\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:\\s*[–—-]\\s*(\\d{1,2}))?(?:,?\\s+(\\d{4}))?\\b`, 'gi')
 const dateRange = new RegExp(`\\b(\\d{1,2})\\s*[–—-]\\s*(\\d{1,2})\\s+(${monthNames})(?:\\s+(\\d{4}))?\\b`, 'gi')
 const explicitDates = new RegExp(`\\b(\\d{4}-\\d{2}-\\d{2})\\b|\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${monthNames})(?:\\s+(\\d{4}))?\\b`, 'gi')
 const travellerWords = 'one two three four five six seven eight nine ten'.split(' ')
@@ -82,13 +83,15 @@ function flightDates(text: string, today: string) {
   })
 }
 
-// shortcut: Handles explicit routes and dates. Broader requests can be completed in the form.
+// Keep uncertain fields editable. The traveller confirms the parsed trip before a search.
 export function readFlightRequest(text: string, today = localDate()): FlightRequest {
   const links = (text.match(urlPattern) ?? []).map((link) => link.replace(/[),.!?]+$/, ''))
   const flightUrl = links[0]
   const url = flightUrl ? publicFlightUrl(flightUrl) : undefined
-  const request = text.replace(urlPattern, '').trim().replace(/\s+/g, ' ')
+  const description = text.replace(urlPattern, '').trim().replace(/\s+/g, ' ')
     || (url && isGoogleFlightsUrl(url.href) ? url.searchParams.get('q') ?? '' : '')
+  const request = description.replace(monthFirst, (_, month, day, end, year) =>
+    `${day}${end ? `–${end}` : ''} ${month}${year ? ` ${year}` : ''}`)
   const direct = request
     .replace(/^(?:please\s+)?(?:find|show|search|book)\s+(?:me\s+)?(?:an?\s+)?/i, '')
     .replace(/^(?:return|round[- ]trip|one[- ]way)\s+/i, '')
@@ -149,7 +152,18 @@ export function readFlightRequest(text: string, today = localDate()): FlightRequ
   }
 }
 
-// shortcut: Parses explicit onward routes and a one-week stay; ask for missing dates in the form.
+const stayLength = `(a|\\d{1,3}|${travellerWords.join('|')})\\s+(days?|nights?|weeks?)`
+const stay = new RegExp(`\\bstay(?:ing)? (?:there )?for ${stayLength}\\b`, 'i')
+const later = new RegExp(`\\b${stayLength} later\\b`, 'i')
+
+function stayDays(previous: string, onward: string) {
+  const match = later.exec(onward) ?? stay.exec(previous)
+  if (!match) return
+  const count = match[1].toLowerCase()
+  const length = count === 'a' ? 1 : travellerWords.indexOf(count) + 1 || Number(count)
+  return length * (/^week/i.test(match[2]) ? 7 : 1)
+}
+
 export function readFlightItinerary(text: string, today = localDate()): FlightRequest[] {
   const chain = text.includes('://') ? [] : text.split(/\s*→\s*/)
   const parts = chain.length > 2 ? [`${chain[0]} → ${chain[1]}`, ...chain.slice(2).map((stop) => `to ${stop}`)]
@@ -159,13 +173,12 @@ export function readFlightItinerary(text: string, today = localDate()): FlightRe
   for (let index = 1; index < parts.length; index++) {
     const previous = requests[requests.length - 1]
     const part = parts[index].replace(/^(?:fly|flights?)\s+/i, '')
-    const onward = readFlightRequest(/^to\s/i.test(part) ? `${previous.destination} ${part}` : part,
+    const route = part.replace(later, '').trim()
+    const onward = readFlightRequest(/^to\s/i.test(route) ? `${previous.destination} ${route}` : route,
       previous.departure || today)
     if (!onward.destination) continue
-    if (!onward.departure && previous.departure
-      && /\b(?:stay(?:ing)?(?: there)? for (?:a|one|1) week|(?:a|one|1) week later)\b/i.test(`${parts[index - 1]} ${part}`)) {
-      onward.departure = shiftFlightDate(previous.departure, 7)
-    }
+    const days = stayDays(parts[index - 1], part)
+    if (!onward.departure && previous.departure && days) onward.departure = shiftFlightDate(previous.departure, days)
     requests.push({ ...onward, origin: onward.origin || previous.destination })
   }
   if (requests.length === 1) return [readFlightRequest(text, today)]
@@ -195,7 +208,7 @@ export function flightRequestErrors(request: FlightRequest, today = localDate())
   if (request.trip === 'return') {
     if (request.returnDate || !linked) {
       if (!validDate(request.returnDate)) errors.returnDate = 'Enter a return date.'
-      else if (request.returnDate < request.departure) errors.returnDate = 'Choose a date after departure.'
+      else if (request.returnDate < request.departure) errors.returnDate = 'Choose a date on or after departure.'
     }
   }
   if (request.flexDays !== undefined

@@ -1,9 +1,9 @@
 import { useEffect, useId, useState, type CSSProperties } from 'react'
 import styles from './departure-board.module.css'
 
-export const departureBoardDuration = 3200
+export const departureBoardDuration = 1450
 
-const tickMs = 75
+const tickMs = 36
 const scramble = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
 const settledTick = 29
 

@@ -19,7 +19,7 @@ function publicUrl(value?: string) {
 }
 
 function imageSource(value?: string) {
-  if (value?.startsWith('/api/flights/') || value?.startsWith('/flight-evidence/')
+  if (value?.startsWith('/api/flights/')
     || /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(value ?? '')) return value
   return publicUrl(value)
 }
@@ -38,9 +38,9 @@ export function FlightEvidence({ fare, expense, screenshotRequest, children }: {
   const viewer = useRef<HTMLDialogElement>(null)
   const evidence = evidenceFor(fare, expense)
   const airlineCheckout = fare.checkoutPrepared || fare.checkoutPricing?.status === 'partial' || fare.checkoutPricing?.status === 'verified'
-  const source = airlineCheckout || evidence?.illustrative ? undefined : publicUrl(evidence?.sourceUrl ?? (expense.removable ? undefined : fare.sourceUrl))
+  const source = airlineCheckout ? undefined : publicUrl(evidence?.sourceUrl ?? (expense.removable ? undefined : fare.sourceUrl))
   const sourceName = evidence?.sourceName ?? fare.sourceName ?? fare.airline
-  const capture = evidence?.illustrative ? undefined : imageSource(evidence?.imageUrl)
+  const capture = imageSource(evidence?.imageUrl)
   const image = capture !== failedImage ? capture : undefined
 
   useEffect(() => {
@@ -56,8 +56,7 @@ export function FlightEvidence({ fare, expense, screenshotRequest, children }: {
   return (
     <section className={styles.evidence} aria-label="Fare evidence" aria-live="polite">
       <div className={styles.heading}>
-        <span>{evidence?.illustrative ? 'Illustrative price' : <>{sourceName} · {image
-          ? 'Source screenshot' : fare.capturedFare && !airlineCheckout ? 'Recorded quote' : 'Fare evidence'}</>}</span>
+        <span>{sourceName} · {image ? 'Source screenshot' : 'Fare evidence'}</span>
         <h2>{expense.label}</h2>
         <p>{amount}<span data-tone={tone}>{category}</span></p>
       </div>
@@ -82,7 +81,6 @@ export function FlightEvidence({ fare, expense, screenshotRequest, children }: {
           </button>
         )}
         <figcaption className={styles.caption}>
-          {!image && !evidence?.illustrative && <p>Screenshot unavailable for this charge.</p>}
           {evidence?.excerpt && <p>{evidence.excerpt}</p>}
           {evidence?.annotation && <p>{evidence.annotation}</p>}
         </figcaption>

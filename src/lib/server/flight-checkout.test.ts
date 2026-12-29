@@ -1,23 +1,27 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { sampleFlightItinerary } from '../../features/flights/flight-data.ts'
-import { capturedDemoFares } from './flight-captures.ts'
+import { sampleFlightItinerary, flightOptions } from '../../features/flights/flight-fixtures.test-data.ts'
 import { checkoutOffer, readCheckoutTicket, scanFlightCheckouts, updateFlightCheckout } from './flight-checkout.ts'
 import { searchLiveFlights } from './flight-search.ts'
 import { emptyFlightRequest } from '../../features/flights/flight-request.ts'
 import type { FlightSearchEvent } from '../../features/flights/flight-search.ts'
 
 test('guest checkout verifies each charge, resumes the same browser to remove and restore it, and verifies the handoff fresh', async (context) => {
-  context.mock.property(process, 'env', { ...process.env, HAI_API_KEY: 'demo-key', SESSION_SIGNING_SECRET: 's'.repeat(32) })
-  const offer = capturedDemoFares(0)[0]
+  const env = process.env
+  process.env = { ...env, HAI_API_KEY: 'test-key', SESSION_SIGNING_SECRET: 's'.repeat(32) }
+  context.after(() => { process.env = env })
+  const offer = { ...flightOptions[0], airline: 'TAP Air Portugal', departureTime: '06:00', arrivalTime: '14:25',
+    origin: 'LHR', destination: 'SFO', sourceUrl: 'https://www.google.com/travel/flights/search' }
   const request = { ...sampleFlightItinerary.requests[0], seat: 'Any seat' as const, baggage: 'Personal item' as const, extras: { insurance: true } }
-  const initial = checkoutOffer(offer, request, 'demo')!
+  const initial = checkoutOffer(offer, request)!
   assert.ok(readCheckoutTicket(initial))
-  const stroller = checkoutOffer(offer, { ...request, extras: { stroller: true } }, 'live')
+  assert.equal(checkoutOffer({ ...offer, separateTickets: true }, request), undefined)
+  assert.equal(checkoutOffer({ ...offer, startingPrice: true }, request), undefined)
+  const stroller = checkoutOffer(offer, { ...request, extras: { stroller: true } })
   assert.ok(stroller)
   assert.deepEqual(readCheckoutTicket(stroller)?.wanted, [{ id: 'stroller', label: 'one baby stroller or pushchair' }])
   assert.equal(readCheckoutTicket(initial + 's'), undefined)
-  assert.equal(checkoutOffer({ ...offer, sourceUrl: 'https://www.google.com.example.org/travel/flights' }, request, 'live'), undefined)
+  assert.equal(checkoutOffer({ ...offer, sourceUrl: 'https://www.google.com.example.org/travel/flights' }, request), undefined)
   const flightQuote = 'LHR SFO 8 February 2027 06:00 – 14:25'
   const link = 'https://www.flytap.com/booking/draft'
   const proof = 'iVBORw0KGgo='

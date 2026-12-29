@@ -7,6 +7,8 @@ import { createSessionService, HttpError } from './service.ts'
 import { createMemoryStore } from './store.ts'
 
 const OWNER = 'owner-1'
+const checkout = { checkoutUrl: 'https://shop.test/checkout' }
+const supportedUrl = (url: string) => url === 'https://shop.test/sandbox' ? 'sandbox' : url === checkout.checkoutUrl
 
 function setup(options: { scenario?: ReplayScenario; delayMs?: number; wrap?: (a: CheckoutAgent) => CheckoutAgent } = {}) {
   let clock = Date.parse('2026-11-28T10:00:00.000Z')
@@ -15,8 +17,8 @@ function setup(options: { scenario?: ReplayScenario; delayMs?: number; wrap?: (a
   const agent = options.wrap ? options.wrap(replay) : replay
   const service = createSessionService({
     store: createMemoryStore(() => clock),
-    agentFor: (source) => (source === 'replay' ? agent : null),
-    supportedUrl: () => false,
+    agentFor: (source) => (source === 'live' ? agent : null),
+    supportedUrl,
     now,
     deadlineMs: 60_000,
   })
@@ -25,7 +27,7 @@ function setup(options: { scenario?: ReplayScenario; delayMs?: number; wrap?: (a
 }
 
 async function readySession(context = setup()) {
-  const created = await context.service.create(OWNER, { demo: 'replay' })
+  const created = await context.service.create(OWNER, checkout)
   const ready = await context.service.sync(OWNER, created.session.id)
   return { ...context, id: ready.session.id, ready }
 }
@@ -42,7 +44,7 @@ const status = (expected: number) => (error: unknown) => error instanceof HttpEr
 
 test('a new session starts observing, then becomes ready at £140', async () => {
   const { service } = setup()
-  const created = await service.create(OWNER, { demo: 'replay' })
+  const created = await service.create(OWNER, checkout)
   assert.equal(created.session.stage, 'observing')
   const ready = await service.sync(OWNER, created.session.id)
   assert.equal(ready.session.stage, 'ready')
@@ -140,14 +142,14 @@ test('an unsupported link is explained', async () => {
 })
 
 test('the sandbox reports unavailable until a live agent is connected', async () => {
-  await assert.rejects(setup().service.create(OWNER, { demo: 'sandbox' }), status(503))
+  await assert.rejects(setup().service.create(OWNER, { checkoutUrl: 'https://shop.test/sandbox' }), status(503))
 })
 
 test('a failed first read ends failed and retryable', async () => {
   const { service } = setup({
     wrap: (a) => ({ ...a, read: async () => ({ status: 'failed', progress: [], error: { code: 'x', message: 'x', retryable: true } }) }),
   })
-  const created = await service.create(OWNER, { demo: 'replay' })
+  const created = await service.create(OWNER, checkout)
   const result = await service.sync(OWNER, created.session.id)
   assert.equal(result.session.stage, 'failed')
   assert.equal(result.session.error?.retryable, true)
@@ -168,27 +170,27 @@ test('an uncertain apply submission ends unverified and is not resent', async ()
 
 test('a run that passes its deadline is closed', async () => {
   const context = setup({ delayMs: 10 * 60_000 })
-  const created = await context.service.create(OWNER, { demo: 'replay' })
+  const created = await context.service.create(OWNER, checkout)
   context.advance(61_000)
   assert.equal((await context.service.sync(OWNER, created.session.id)).session.stage, 'failed')
 })
 
 test('a repeat visit passes the remembered hint to the agent and still reads fresh', async () => {
   const seen: string[][] = []
-  const memory = createMerchantHints({ memory: createLocalMemory(), environment: 'test', locale: 'en-GB' })
   // A ticking clock: the contract requires the fresh read to be later than the baseline.
   let clock = Date.parse('2026-11-28T10:00:00.000Z')
   const now = () => new Date((clock += 1000))
+  const memory = createMerchantHints({ memory: createLocalMemory(), environment: 'test', locale: 'en-GB', now })
   const replay = createReplayAgent({ now })
   const service = createSessionService({
     store: createMemoryStore(() => clock),
     agentFor: () => ({ ...replay, startObserve: (input) => (seen.push(input.hints), replay.startObserve(input)) }),
-    supportedUrl: () => false,
+    supportedUrl,
     hints: memory,
     now,
   })
   for (let visit = 0; visit < 2; visit++) {
-    const { session } = await service.create(OWNER, { demo: 'replay' })
+    const { session } = await service.create(OWNER, checkout)
     const ready = await service.sync(OWNER, session.id)
     assert.equal(ready.session.baseline?.totalMinor, 14000)
     await service.apply(OWNER, session.id, approval(ready.session.revision))
@@ -257,7 +259,7 @@ test('a malformed first read ends failed', async () => {
       return update
     },
   }))
-  const created = await service.create(OWNER, { demo: 'replay' })
+  const created = await service.create(OWNER, checkout)
   const result = await service.sync(OWNER, created.session.id)
   assert.equal(result.session.stage, 'failed')
   valid(result)
@@ -270,14 +272,14 @@ const hanging = (wrap: (a: CheckoutAgent) => CheckoutAgent) => {
   const agent = wrap(createReplayAgent({ now }))
   const service = createSessionService({
     store: createMemoryStore(() => clock), agentFor: () => (available ? agent : null),
-    supportedUrl: () => false, now, deadlineMs: 60_000, providerTimeoutMs: 20,
+    supportedUrl, now, deadlineMs: 60_000, providerTimeoutMs: 20,
   })
   return { service, advance: (ms: number) => (clock += ms), remove: () => (available = false) }
 }
 
 test('a hung status check returns a retryable error, then closes after the deadline', { timeout: 2000 }, async () => {
   const context = hanging((a) => ({ ...a, read: hang }))
-  const { session } = await context.service.create(OWNER, { demo: 'replay' })
+  const { session } = await context.service.create(OWNER, checkout)
   await assert.rejects(context.service.sync(OWNER, session.id), status(503))
   context.advance(61_000)
   assert.equal((await context.service.sync(OWNER, session.id)).session.stage, 'failed')
@@ -285,12 +287,12 @@ test('a hung status check returns a retryable error, then closes after the deadl
 
 test('a hung submission is treated as uncertain', { timeout: 2000 }, async () => {
   const context = hanging((a) => ({ ...a, startObserve: hang }))
-  assert.equal((await context.service.create(OWNER, { demo: 'replay' })).session.stage, 'failed')
+  assert.equal((await context.service.create(OWNER, checkout)).session.stage, 'failed')
 })
 
 test('a run whose adapter disappeared closes after the deadline', async () => {
   const context = hanging((a) => a)
-  const { session } = await context.service.create(OWNER, { demo: 'replay' })
+  const { session } = await context.service.create(OWNER, checkout)
   context.remove()
   context.advance(61_000)
   assert.equal((await context.service.sync(OWNER, session.id)).session.stage, 'failed')

@@ -10,6 +10,7 @@ type MapRoute = {
   origin: Location
   destination: Location
   faresByLeg: Record<number, string[]>
+  bidirectional: boolean
   hasUnconfirmedStops: boolean
   arc: readonly Vector[] | null
 }
@@ -24,10 +25,15 @@ function coordinatesAt(places: typeof airports, key: string): Coordinates | null
   return [longitude, latitude]
 }
 
+export function requestedAirportCode(value: string) {
+  const match = /^(?<exact>[A-Z]{3})$|\((?<parenthesized>[A-Z]{3})\)$/i.exec(value.trim())?.groups
+  const code = (match?.exact ?? match?.parenthesized)?.toUpperCase()
+  return code && Object.hasOwn(airports, code) ? code : undefined
+}
+
 function locate(value: string): Location {
   const label = value.trim()
-  const code = /^(?<exact>[A-Z]{3})$|\((?<parenthesized>[A-Z]{3})\)$/i.exec(label)?.groups
-  const airport = (code?.exact ?? code?.parenthesized)?.toUpperCase()
+  const airport = requestedAirportCode(label)
   const airportCoordinates = airport ? coordinatesAt(airports, airport) : null
   if (airportCoordinates) return { label: airport ?? label, code: airport, coordinates: airportCoordinates, precision: 'airport' }
   const name = label.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z\d]+/g, ' ').trim()
@@ -85,6 +91,10 @@ function matchesAirport(place: Location, airport: Location) {
   return Math.hypot(from[0] - to[0], from[1] - to[1], from[2] - to[2]) < .0102
 }
 
+function locationKey({ label, coordinates }: Location) {
+  return coordinates?.join(',') ?? label.toLowerCase()
+}
+
 export function collectMapRoutes(legs: readonly FlightMapLeg[]): MapRoute[] {
   const routes = new Map<string, MapRoute>()
 
@@ -101,7 +111,7 @@ export function collectMapRoutes(legs: readonly FlightMapLeg[]): MapRoute[] {
         if (!segment.origin || !segment.destination) continue
         const origin = locate(segment.origin)
         const destination = locate(segment.destination)
-        const keys = [origin, destination].map(({ label, coordinates }) => coordinates?.join(',') ?? label.toLowerCase())
+        const keys = [locationKey(origin), locationKey(destination)]
         // A return between the same airports follows the same schematic arc.
         const key = keys.sort().join('|')
         const existing = routes.get(key)
@@ -109,11 +119,12 @@ export function collectMapRoutes(legs: readonly FlightMapLeg[]): MapRoute[] {
         if (existing) {
           const fareIds = existing.faresByLeg[legIndex] ??= []
           if (option && !fareIds.includes(option.id)) fareIds.push(option.id)
+          existing.bidirectional ||= locationKey(existing.destination) === locationKey(origin)
           existing.hasUnconfirmedStops ||= hasUnconfirmedStops
         } else {
           routes.set(key, {
             key, origin, destination, faresByLeg: { [legIndex]: option ? [option.id] : [] },
-            hasUnconfirmedStops,
+            hasUnconfirmedStops, bidirectional: false,
             arc: origin.coordinates && destination.coordinates && keys[0] !== keys[1]
               ? flightArc(origin.coordinates, destination.coordinates) : null,
           })
@@ -149,6 +160,7 @@ export function collectMapRoutes(legs: readonly FlightMapLeg[]): MapRoute[] {
       candidate.faresByLeg[index] = [...new Set([...(candidate.faresByLeg[index] ?? []), ...fares])]
     }
     candidate.hasUnconfirmedStops ||= route.hasUnconfirmedStops
+    candidate.bidirectional ||= reversed || route.bidirectional
     routes.delete(route.key)
   }
 

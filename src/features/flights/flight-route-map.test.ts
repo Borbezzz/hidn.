@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { flightOptions, sampleFlightItinerary } from './flight-data.ts'
+import { flightOptions, sampleFlightItinerary } from './flight-fixtures.test-data.ts'
 import { cartesian, collectMapRoutes, flightArc } from './flight-route-map.ts'
 import { distanceToPath, globeProjector, rotateView, viewOf, visibleArc } from './flight-globe.ts'
 
@@ -52,6 +52,7 @@ test('uses the actual outbound and return airports when the fare supplies both',
   ])
   assert.ok(routes.every(({ arc }) => arc))
   assert.equal(routes[0].hasUnconfirmedStops, true)
+  assert.equal(routes[0].bidirectional, false)
   assert.equal(routes[1].hasUnconfirmedStops, false)
 })
 
@@ -67,6 +68,7 @@ test('merges the same airport pair in reverse and preserves text for unknown loc
   const routes = collectMapRoutes([{ request: outbound, options: [option] }])
   assert.equal(routes.length, 2)
   assert.equal(routes[0].hasUnconfirmedStops, true)
+  assert.equal(routes[0].bidirectional, true)
   assert.deepEqual(routes[0].faresByLeg, { 0: [option.id] })
   assert.equal(routes[1].origin.label, 'Unmapped origin')
   assert.equal(routes[1].arc, null)

@@ -118,13 +118,21 @@ function drawGlobe(canvas: HTMLCanvasElement, size: Size, view: GlobeView, route
   context.lineWidth = 3
   context.lineJoin = 'round'
   context.strokeStyle = '#0c1629'
+  const placed: { x: number; y: number }[] = []
   for (const [code, marker] of labels) {
-    const dx = marker.x + 32 < width ? 7 : -7
-    context.textAlign = dx > 0 ? 'left' : 'right'
+    // At globe scale nearby airports can be only a pixel apart. Leave crowded labels to the legend.
+    const direction = marker.x < x ? -1 : 1
+    const centre = [direction, -direction].map((sign) => marker.x + sign * 21)
+      .find((cx) => cx >= 14 && cx < width - 14
+        && !placed.some((label) => Math.abs(label.x - cx) < 30 && Math.abs(label.y - marker.y) < 16)
+        && ![...labels.values()].some((point) => Math.abs(point.x - cx) < 19 && Math.abs(point.y - marker.y) < 11))
+    if (centre === undefined) continue
+    placed.push({ x: centre, y: marker.y })
+    context.textAlign = 'center'
     context.textBaseline = 'middle'
     context.fillStyle = marker.colour
-    context.strokeText(code, marker.x + dx, marker.y)
-    context.fillText(code, marker.x + dx, marker.y)
+    context.strokeText(code, centre, marker.y)
+    context.fillText(code, centre, marker.y)
   }
 }
 

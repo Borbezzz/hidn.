@@ -1,5 +1,7 @@
 .evidence { min-width: 0; }
 
+.heading { padding-inline-end: 3.2rem; }
+
 .heading > span {
   color: var(--flight-muted, #cbc6da);
   font-size: 0.81rem;

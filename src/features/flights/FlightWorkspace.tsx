@@ -8,9 +8,10 @@ import { RibbonGlow } from '../checkout-activity/RibbonGlow'
 import { FlightIntake } from './FlightIntake'
 import { FlightTrace } from './FlightTrace'
 import type { FlightItinerary, FlightOption } from './flight-data'
-import type { FlightSearchMode } from './flight-search'
 import { transitionFlight } from './flight-motion'
 import styles from './flight-workspace.module.css'
+
+const stages = { intake: 'Your trip', trace: 'Search', comparison: 'Compare' } as const
 
 const FlightComparison = dynamic(() => import('./FlightComparison').then((module) => module.FlightComparison), {
   loading: () => <p className={styles.loading} role="status">Opening fare comparison…</p>,
@@ -18,10 +19,10 @@ const FlightComparison = dynamic(() => import('./FlightComparison').then((module
 
 type Journey =
   | { step: 'intake'; itinerary: FlightItinerary | null }
-  | { step: 'trace' | 'comparison'; itinerary: FlightItinerary; mode: FlightSearchMode
+  | { step: 'trace' | 'comparison'; itinerary: FlightItinerary
       activeLeg: number; results: (readonly FlightOption[])[] }
 
-export function FlightWorkspace() {
+export function FlightWorkspace({ browserEnabled }: { browserEnabled: boolean }) {
   const [journey, setJourney] = useState<Journey>({ step: 'intake', itinerary: null })
   const [homeVersion, setHomeVersion] = useState(0)
   const main = useRef<HTMLElement>(null)
@@ -76,11 +77,16 @@ export function FlightWorkspace() {
         }}>
           <Image className={styles.wordmark} src="/wordmark.svg" alt="" width={87} height={30} unoptimized loading="eager" />
         </Link>
+        <ol className={styles.steps} aria-label="Flight comparison progress">
+          {Object.entries(stages).map(([current, label]) => (
+            <li key={current} aria-current={current === step ? 'step' : undefined}>{label}</li>
+          ))}
+        </ol>
       </header>
       <main className={styles.main} ref={main} tabIndex={-1} data-flight-stage="">
         {journey.step === 'intake' ? (
-          <FlightIntake key={homeVersion} initialItinerary={journey.itinerary} onSearch={(itinerary, mode) => {
-            transitionFlight(() => setJourney({ step: 'trace', itinerary, mode, activeLeg: 0, results: [] }))
+          <FlightIntake key={homeVersion} initialItinerary={journey.itinerary} browserEnabled={browserEnabled} onSearch={(itinerary) => {
+            transitionFlight(() => setJourney({ step: 'trace', itinerary, activeLeg: 0, results: [] }))
           }} />
         ) : (
           <>
@@ -88,7 +94,7 @@ export function FlightWorkspace() {
               const nextLeg = index + 1 < journey.itinerary.requests.length && journey.results.length < journey.itinerary.requests.length
               return (
                 <div key={index} hidden={step !== 'trace' || index !== activeLeg}>
-                  <FlightTrace request={request} mode={journey.mode} active={step === 'trace' && index === activeLeg}
+                  <FlightTrace request={request} active={step === 'trace' && index === activeLeg}
                     legLabel={journey.itinerary.requests.length > 1 ? `Leg ${index + 1} of ${journey.itinerary.requests.length}` : undefined}
                     nextLabel={nextLeg ? 'Next leg' : 'Compare fares'}
                     canContinueWithoutFares={nextLeg || journey.results.some((fares, leg) => leg !== index && fares.length > 0)}

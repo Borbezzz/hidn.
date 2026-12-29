@@ -29,57 +29,21 @@ const regionalSources = {
   ],
 }
 
-const london = /^(?:london|lhr|lon)(?:\b|$)/i
-const sanFrancisco = /^(?:san francisco|sfo)(?:\b|$)/i
-const sydney = /^(?:sydney|syd)(?:\b|$)/i
-const united = source('united', 'United', 'https://www.united.com/en-us/flights-from-san-francisco-to-sydney')
-const directSources = [
-  { origin: london, destination: sanFrancisco, airports: ['LHR', 'SFO'], entries: [
-    source('british-airways', 'British Airways', 'https://www.britishairways.com/content/flights/usa/california/san-francisco'),
-    source('virgin-atlantic', 'Virgin Atlantic', 'https://flights.virginatlantic.com/en/flights-from-london-to-san-francisco'),
-    { ...united, url: 'https://www.united.com/en-us/flights-from-london-to-san-francisco' },
-  ] },
-  { origin: sanFrancisco, destination: sydney, airports: ['SFO', 'SYD'], entries: [united,
-    source('qantas', 'Qantas', 'https://www.qantas.com/en-us/book/flight-deals/from-san-francisco-to-sydney'),
-  ] },
-]
-
-export function datedGoogleFlightsUrl(origin: string, destination: string, day: string, currency = 'GBP') {
-  // shortcut: The dated Google Flights link uses an undocumented format; switch to the public form if it changes.
-  const airport = (tag: number, code: string) => [tag, 7, 8, 1, 18, 3, ...Buffer.from(code)]
-  const leg = [18, 10, ...Buffer.from(day), ...airport(106, origin), ...airport(114, destination)]
-  const tfs = Buffer.from([8, 28, 16, 2, 26, leg.length, ...leg, 64, 1, 72, 1, 112, 1,
-    130, 1, 11, 8, 255, 255, 255, 255, 255, 255, 255, 255, 255, 1, 152, 1, 2]).toString('base64url')
-  return `https://www.google.com/travel/flights/search?${new URLSearchParams({ tfs, hl: 'en-GB', gl: 'GB', curr: currency })}`
-}
-
-export function googleFlightStartUrl(request: FlightRequest) {
-  const route = directSources.find(({ origin, destination }) => origin.test(request.origin) && destination.test(request.destination))
-  const codes = route?.airports ?? [request.origin, request.destination].map((value) => value.trim().toUpperCase())
-  if (codes.every((code) => /^[A-Z]{3}$/.test(code)) && request.trip === 'one-way'
-    && request.fareClass === 'Economy' && request.travellers === 1) {
-    return datedGoogleFlightsUrl(codes[0], codes[1], request.departure)
-  }
-}
-
-export function flightSources(origin: string, destination = '') {
-  // shortcut: Market selection recognises common departure airports and cities; expand via an airport directory when coverage matters.
+export function flightSources(origin: string) {
   const market = /\b(london|manchester|edinburgh|birmingham|bristol|glasgow|belfast|lon|lhr|lgw|ltn|stn|lcy|man|edi|bhx|brs|gla|bfs|uk)\b/i.test(origin) ? 'uk'
     : /\b(san francisco|new york|los angeles|chicago|seattle|boston|miami|sfo|jfk|lga|ewr|lax|ord|sea|bos|mia|us|usa)\b/i.test(origin) ? 'us'
       : /\b(sydney|melbourne|brisbane|perth|adelaide|syd|mel|bne|per|adl|australia)\b/i.test(origin) ? 'au' : undefined
   if (!market) return globalSources
 
-  const urls = market === 'uk' ? {
+  const urls: Record<string, string | undefined> = market === 'uk' ? {
     skyscanner: 'https://www.skyscanner.net/flights', kayak: 'https://www.kayak.co.uk/flights',
     expedia: 'https://www.expedia.co.uk/Flights',
   } : market === 'au' ? {
     skyscanner: 'https://www.skyscanner.com.au/flights', kayak: 'https://www.kayak.com.au/flights',
     expedia: 'https://www.expedia.com.au/Flights',
   } : {}
-  const localUrls: Record<string, string | undefined> = urls
-  const [google, ...general] = globalSources.map((entry) => ({ ...entry, url: localUrls[entry.id] ?? entry.url }))
-  const carriers = directSources.find((route) => route.origin.test(origin) && route.destination.test(destination))?.entries ?? []
-  return [google, ...carriers, ...general, ...regionalSources[market]]
+  const general = globalSources.map((entry) => ({ ...entry, url: urls[entry.id] ?? entry.url }))
+  return [...general, ...regionalSources[market]]
 }
 
 const blockedAddresses = new BlockList()
